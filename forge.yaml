@@ -1,0 +1,78 @@
+schema: forge/config@1
+project:
+  name: lingua-live
+  stack:
+    - typescript
+  packageManager: pnpm
+paths:
+  rfcsDir: docs/rfcs
+  adrsDir: docs/adrs
+  plansDir: docs/plans
+  auditsDir: docs/audits
+  specsDir: docs/specs
+  skillsDir: .agents/skills
+  sessionsDir: docs/sessions
+bindings:
+  schema: forge/bindings@1
+  commands:
+    validateRfc: pnpm exec forge rfc.validate --id {id} --json
+    validateAdr: pnpm exec forge adr.validate --id {id} --json
+    implementStamp: pnpm exec forge rfc.implement.stamp --id {id}
+      --implementation-commit {commit}
+    adrImplementStamp: pnpm exec forge adr.implement.stamp --id {id}
+      --implementation-commit {commit}
+    typecheck: null
+    test: pnpm test
+    scopedBuild: null
+    specValidate: pnpm exec forge spec.validate --spec={id} --json
+    sessionSave: pnpm exec forge session.save --json
+    validate: pnpm test
+    produce: null
+    verify: null
+    preview: null
+    lint: pnpm format:check
+    verifyReproduction: null
+    outcomeBuild: null
+    outcomeServe: null
+    checkRun: null
+  paths:
+    invariantsFile: null
+    compassDocs: []
+    reviewsDir: docs/reviews
+    handoffsDir: docs/handoffs
+    sessionsDir: docs/sessions
+    correctnessManifest: docs/correctness.yaml
+  terminology: {}
+  compass: {}
+forge:
+  syncedVersion: 11.2.1
+outcomeSurfaces: []
+loopMetrics: []
+policy:
+  mutable:
+    - project
+    - forge
+    - moves
+  additive:
+    - bindings
+    - paths
+    - loopMetrics
+  freezeFiles:
+    - hooks/**
+    - .github/workflows/**
+    - .github/CODEOWNERS
+    - .forge/pinned.yaml
+profile: forge-typescript/typescript
+correctness:
+  mode: warn
+  tier: standard
+plugins:
+  - "@warpgogol/forge-typescript"
+business:
+  schema: forge/managed-product@1
+  role: managed-product
+  mode: session
+  id: lingua-live
+  profile: forge-typescript/typescript
+  businessRoot: C:\projects\my
+  generatedAt: 2026-12-11T23:10:00.419Z

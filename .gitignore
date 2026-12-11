@@ -1,0 +1,10 @@
+node_modules
+dist
+.turbo
+.cache
+operator-profile.md
+.agents/skills/
+
+# forge-agent-memory
+.agents/memory/daily/
+# /forge-agent-memory
