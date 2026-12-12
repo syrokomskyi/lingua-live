@@ -2,11 +2,34 @@
 
 from __future__ import annotations
 
+import sys
 from collections import deque
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor, QGuiApplication, QPainter
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QWidget
+
+
+def _win32_click_through(hwnd: int) -> bool:
+    """Make the window transparent to mouse input at the OS level.
+
+    Qt's WA_TransparentForMouseEvents is unreliable for cross-application
+    click-through on Windows; the reliable mechanism is the layered+transparent
+    extended style pair, which makes hit-testing return HTTRANSPARENT so input
+    falls through to whatever window is beneath.
+    """
+    try:
+        import ctypes
+
+        user32 = ctypes.windll.user32
+        style = user32.GetWindowLongW(hwnd, -20)
+        wanted = style | 0x00080000 | 0x00000020
+        if wanted != style:
+            user32.SetWindowLongW(hwnd, -20, wanted)
+        return bool(user32.GetWindowLongW(hwnd, -20) & 0x00000020)
+    except Exception:
+        return False
+
 
 PLACEMENTS = ("bottom", "top")
 COLUMN_SPACING = 24
@@ -215,6 +238,11 @@ class OverlayWindow(QWidget):
         self.placement = "top" if self.placement == "bottom" else "bottom"
         self._fit_to_screen()
         return self.placement
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        if sys.platform == "win32":
+            _win32_click_through(int(self.winId()))
 
     def show_phrase(self, *, source: str | None, target: str | None, stale: bool = False) -> None:
         phrase = {
