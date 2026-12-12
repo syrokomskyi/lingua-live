@@ -133,3 +133,55 @@ def test_overlay_bilingual_original_prefix_is_localized():
     text = overlay.label.text()
     assert "[Original]" in text, f"German UI must use the localized prefix: {text!r}"
     assert "[original]" not in text
+
+
+def test_translation_factory_reads_live_config_after_settings_replacement():
+    """Regression: settings replace the AppConfig object instead of mutating it.
+    A factory closing over the original object keeps serving the pre-settings
+    region/endpoint forever — proven in live acceptance when the fixed-phrase
+    test passed but the running pipeline kept failing auth with the stale
+    region."""
+    from lingualive.app import build_translation_factory
+    from lingualive.config import AppConfig
+    from lingualive.credentials import MemoryCredentialStore
+
+    credentials = MemoryCredentialStore()
+    initial = AppConfig(azure_region="centralus", endpoint="global", setup_complete=True)
+    credentials.set_key(initial.profile_id, "key-never-logged")
+    holder = {"config": initial}
+    factory = build_translation_factory(lambda: holder["config"], credentials)
+
+    first = factory()
+    assert first is not None
+    assert first.context.region == "centralus"
+
+    # settings acceptance replaces the object, exactly like dialog.config does
+    updated = AppConfig(
+        azure_region="germanywestcentral",
+        endpoint="global",
+        setup_complete=True,
+        profile_id=initial.profile_id,
+    )
+    holder["config"] = updated
+
+    rebuilt = factory()
+    assert rebuilt is not None
+    assert rebuilt.context.region == "germanywestcentral"
+
+
+def test_wasapi_factory_reads_live_audio_device_selection():
+    """Same live-config indirection for the capture device: a device picked in
+    settings must reach the next capture start, not the startup snapshot."""
+    from lingualive.app import wasapi_factory
+    from lingualive.config import AppConfig
+
+    initial = AppConfig(setup_complete=True)
+    holder = {"config": initial}
+    factory = wasapi_factory(lambda: holder["config"])
+    source = factory()
+    assert source.device_index is None
+
+    updated = AppConfig(setup_complete=True, audio_device_id="3")
+    holder["config"] = updated
+    source = factory()
+    assert source.device_index == 3

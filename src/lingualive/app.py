@@ -6,6 +6,7 @@ import json
 import platform
 import sys
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -82,8 +83,15 @@ def load_runtime(
     )
 
 
-def build_translation_factory(config: AppConfig, credentials: CredentialStore):
+def build_translation_factory(config_getter: Callable[[], AppConfig], credentials: CredentialStore):
+    # Reads the configuration through a getter at every call: settings replace
+    # the AppConfig object rather than mutating it, so a closure over the
+    # original instance keeps serving stale region/endpoint forever (proven
+    # in live acceptance: fixed-phrase test passed while the pipeline kept
+    # failing auth with the pre-settings region).
+
     def factory():
+        config = config_getter()
         key = credentials.get_key(config.profile_id)
         if not key:
             return None
@@ -119,14 +127,18 @@ def build_pipeline(
         vad_factory=resources.vad_factory,
         credential_store=resources.credentials,
         translation_client_factory=build_translation_factory(
-            resources.config, resources.credentials
+            lambda: resources.config, resources.credentials
         ),
         audio_source_factory=audio_source_factory,
     )
 
 
-def wasapi_factory(config: AppConfig):
+def wasapi_factory(config_getter: Callable[[], AppConfig]):
+    # Same live-config indirection as build_translation_factory: device
+    # selection changed in settings must reach the next capture start.
+
     def factory():
+        config = config_getter()
         device = int(config.audio_device_id) if config.audio_device_id is not None else None
         return WasapiLoopbackSource(device_index=device)
 
@@ -236,7 +248,7 @@ def run_console(
     if input_wav:
         audio_factory = lambda: WavPcmSource(input_wav, paced=paced)  # noqa: E731
     else:
-        audio_factory = wasapi_factory(resources.config)
+        audio_factory = wasapi_factory(lambda: resources.config)
     pipeline = build_pipeline(resources, audio_source_factory=audio_factory)
     session_id = pipeline.create_session()
     pipeline.start_capture()
@@ -341,7 +353,9 @@ def run_gui(*, data_dir: Path, model_root: Path) -> int:
         event = Signal(str, dict)
 
     bridge = Bridge()
-    pipeline = build_pipeline(resources, audio_source_factory=wasapi_factory(resources.config))
+    pipeline = build_pipeline(
+        resources, audio_source_factory=wasapi_factory(lambda: resources.config)
+    )
     overlay = OverlayWindow(resources.config.overlay, locale=resources.config.locale)
 
     class DesktopController(QObject):
