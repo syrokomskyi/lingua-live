@@ -20,45 +20,70 @@ def qapp():
     return QApplication.instance() or QApplication([])
 
 
-def test_overlay_modes():
+def test_overlay_modes_rebuild_rows():
     qapp()
-    overlay = OverlayWindow({"mode": "target", "height": 100})
+    overlay = OverlayWindow({"mode": "target"})
     overlay.show_phrase(source="hello", target="hallo")
-    assert overlay.label.text() == "hallo"
+    assert overlay.rows_text() == ["hallo"]
     overlay.set_mode("original")
-    assert overlay.label.text() == "hello"
+    assert overlay.rows_text() == ["hello"]
     overlay.set_mode("bilingual")
-    assert "hallo" in overlay.label.text() and "hello" in overlay.label.text()
+    assert overlay.rows_text() == ["hallo | hello"]
     assert overlay.cycle_mode() == "target"
 
 
-def test_overlay_full_width_left_aligned_and_placement_cycle():
+def test_overlay_bilingual_columns_translation_left_original_right():
     qapp()
-    overlay = OverlayWindow({"mode": "target", "height": 100, "placement": "bottom"})
+    overlay = OverlayWindow({"mode": "bilingual"})
+    overlay.show_phrase(source="hello", target="hallo")
+    row = overlay._row_widgets[0]
+    labels = row.findChildren(QLabel)
+    assert len(labels) == 2
+    assert labels[0].text() == "hallo"
+    assert labels[1].text() == "hello"
+
+
+def test_overlay_feed_accumulates_and_trims_oldest():
+    qapp()
+    overlay = OverlayWindow({"mode": "target", "font_size": 28})
+    for index in range(200):
+        overlay.show_phrase(source=f"line {index}", target=f"zeile {index}")
+    rows = overlay.rows_text()
+    assert len(rows) < 200
+    assert rows[-1] == "zeile 199"
+    heights = [overlay._row_height(p) for p in overlay._phrases]
+    total = sum(heights) + 6 * max(0, len(heights) - 1)
+    assert total <= overlay._inner_height() or len(rows) == 1
+
+
+def test_overlay_geometry_half_screen_full_width_and_placement_cycle():
+    qapp()
+    overlay = OverlayWindow({"mode": "target", "placement": "bottom"})
     geo = overlay._screen_geometry()
     assert overlay.width() == geo.width()
-    assert overlay.label.alignment() & Qt.AlignmentFlag.AlignLeft
-    bottom_y = geo.y() + geo.height() - overlay.height()
-    assert overlay.y() == bottom_y
+    assert overlay.height() == geo.height() // 2
+    assert overlay.y() + overlay.height() == geo.y() + geo.height()
     assert overlay.cycle_placement() == "top"
     assert overlay.y() == geo.y()
     assert overlay.cycle_placement() == "bottom"
-    assert overlay.y() == bottom_y
+    assert overlay.y() + overlay.height() == geo.y() + geo.height()
 
 
-def test_overlay_bottom_placement_grows_upward():
+def test_overlay_row_labels_left_aligned():
     qapp()
-    overlay = OverlayWindow({"mode": "target", "height": 100, "font_size": 20})
-    geo = overlay._screen_geometry()
-    y_before = overlay.y()
-    overlay.apply_display_config({"mode": "target", "font_size": 60, "height": 100})
-    overlay.show_phrase(
-        source="hello",
-        target="ein ziemlich langer deutscher satz der umbrochen werden muss",
-    )
-    if overlay.height() > 100:
-        assert overlay.y() < y_before
-        assert overlay.y() + overlay.height() == geo.y() + geo.height()
+    overlay = OverlayWindow({"mode": "target"})
+    overlay.show_phrase(source="hello", target="hallo")
+    row = overlay._row_widgets[0]
+    label = row.findChildren(QLabel)[0]
+    assert label.alignment() & Qt.AlignmentFlag.AlignLeft
+
+
+def test_clear_text_empties_feed():
+    qapp()
+    overlay = OverlayWindow({"mode": "target"})
+    overlay.show_phrase(source="hello", target="hallo")
+    overlay.clear_text()
+    assert overlay.rows_text() == []
 
 
 def test_onboarding_requires_explicit_f0_key_and_consent(tmp_path):
@@ -150,16 +175,6 @@ def test_settings_dialog_title_and_note_are_localized(tmp_path):
     dialog.storage.close()
 
 
-def test_overlay_bilingual_separates_lines_with_blank_gap_without_label():
-    qapp()
-    overlay = OverlayWindow({"mode": "bilingual", "height": 100}, locale="de")
-    overlay.show_phrase(source="hello", target="hallo")
-    text = overlay.label.text()
-    assert text == "hallo\n\nhello"
-    overlay.show_phrase(source="hello", target=None)
-    assert overlay.label.text() == "hello"
-
-
 def test_translation_factory_reads_live_config_after_settings_replacement():
     """Regression: settings replace the AppConfig object instead of mutating it.
     A factory closing over the original object keeps serving the pre-settings
@@ -212,10 +227,11 @@ def test_wasapi_factory_reads_live_audio_device_selection():
     assert source.device_index == 3
 
 
-def test_overlay_height_grows_to_fit_large_font():
+def test_overlay_font_change_rebuilds_rows_without_losing_text():
     qapp()
-    overlay = OverlayWindow({"mode": "target", "height": 100, "font_size": 20})
-    overlay.apply_display_config({"mode": "target", "font_size": 48, "height": 100})
-    long_text = "ein ziemlich langer deutscher satz der umbrochen werden muss " * 12
-    overlay.show_phrase(source="hello", target=long_text)
-    assert overlay.height() > 100
+    overlay = OverlayWindow({"mode": "target", "font_size": 20})
+    overlay.show_phrase(source="hello", target="hallo welt")
+    overlay.apply_display_config({"mode": "target", "font_size": 48})
+    assert overlay.rows_text() == ["hallo welt"]
+    label = overlay._row_widgets[0].findChildren(QLabel)[0]
+    assert "font-size: 48px" in label.styleSheet()
