@@ -8,6 +8,8 @@ LinguaLive deliberately does not include: microphone input, a hosted backend, ac
 
 Good first contributions: hardware-specific measurements, localization corrections (EN/DE/RU), documentation fixes, defect fixes with regression tests.
 
+Fixture discipline: never submit copyrighted audio/video fixtures or secrets. Test fixtures must be self-generated or clearly licensed, with hashes documented in `fixtures/manifest.json`.
+
 ## Development setup
 
 Requirements: Windows 10/11 x64, Python 3.12 x64, `uv`.

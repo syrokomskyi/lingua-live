@@ -18,6 +18,11 @@ LinguaLive is designed around a small number of explicit guarantees:
 - **No telemetry, no update check, no account system, no network listener.** The application makes no inbound or unsolicited outbound connections of any kind.
 - **Durable-before-next-stage storage.** Segment state is committed to SQLite before the next pipeline stage begins, which is a correctness property but also bounds the damage of process termination: recovery is replay from local durable state, never retransmission of ambiguous state.
 
+## Scope boundaries
+
+- The application does not implement DRM circumvention and must not be modified or documented for that purpose. It captures audio the operating system has already rendered audible to the user; bypassing content protection is explicitly out of scope.
+- Reports, issues, and contributions must never include API keys, private transcript text, personal audio, or other secrets — use sanitized logs only.
+
 ## Known boundaries
 
 - **Local data at rest is not encrypted.** Transcripts, recognized text, and queued audio PCM in `%LOCALAPPDATA%\LinguaLive` are protected only by normal Windows account isolation. Anyone with access to the user account or the disk can read them. BitLocker or equivalent disk encryption is the appropriate mitigation.
