@@ -339,12 +339,16 @@ def test_manual_language_override_drives_need_language_segment_to_retry(tmp_path
     segment_id, _seq = storage.add_captured_segment(
         session_id=session_id, start_ms=0, end_ms=1000, pcm16le=b"" * 320
     )
-    assert storage.complete_asr_needs_language(segment_id=segment_id, text="hallo", model_revision="test")
+    assert storage.complete_asr_needs_language(
+        segment_id=segment_id, text="hallo", model_revision="test"
+    )
     assert storage.set_segment_language_and_retry(segment_id, "de")
-    segment = [row for row in storage.session_segments(session_id) if row.id == segment_id][0]
+    segment = next(row for row in storage.session_segments(session_id) if row.id == segment_id)
     assert segment.state == SegmentState.RECOGNIZED
     assert segment.source_lang == "de"
-    assert segment.pending_pcm is None, "override reuses stored text; retaining PCM would invite re-ASR waste"
+    assert segment.pending_pcm is None, (
+        "override reuses stored text; retaining PCM would invite re-ASR waste"
+    )
     assert not storage.set_segment_language_and_retry(segment_id, "de"), (
         "override must apply exactly once per NEEDS_LANGUAGE state, not rewrite settled segments"
     )
