@@ -11,6 +11,7 @@ import json
 import locale
 import os
 import tempfile
+import time
 import uuid
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -44,6 +45,19 @@ def default_ui_locale() -> str:
     return lang if lang in {"en", "de", "ru"} else "en"
 
 
+def os_replace_with_retry(
+    source: str, target: Path, *, attempts: int = 5, delay_seconds: float = 0.2
+) -> None:
+    for attempt in range(attempts):
+        try:
+            os.replace(source, target)
+            return
+        except PermissionError:
+            if attempt == attempts - 1:
+                raise
+            time.sleep(delay_seconds)
+
+
 def atomic_write_json(path: Path, payload: dict[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, temp_name = tempfile.mkstemp(prefix=path.name + ".", suffix=".tmp", dir=path.parent)
@@ -53,7 +67,7 @@ def atomic_write_json(path: Path, payload: dict[str, Any]) -> None:
             fh.write("\n")
             fh.flush()
             os.fsync(fh.fileno())
-        os.replace(temp_name, path)
+        os_replace_with_retry(temp_name, path)
     except BaseException:
         with contextlib.suppress(OSError):
             os.unlink(temp_name)

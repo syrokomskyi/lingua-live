@@ -4,7 +4,7 @@ import json
 import uuid
 
 from lingualive.config import AppConfig, ConfigStore
-from lingualive.export import ProjectionService, export_session, srt_time
+from lingualive.export import ProjectionService, atomic_write_text, export_session, srt_time
 from lingualive.recognition import SessionLanguageStabilizer
 from lingualive.storage import Storage
 
@@ -142,6 +142,27 @@ def test_language_stabilizer_threshold_short_reuse_and_change():
     assert short.language == "ru"
     assert stabilizer.observe("uk", 0.95, 1000).language == "ru"
     assert stabilizer.observe("uk", 0.95, 1000).language == "uk"
+
+
+def test_atomic_write_text_survives_transient_destination_lock(tmp_path):
+    import threading
+    import time
+
+    target = tmp_path / "transcript.de.txt"
+    target.write_text("old\n", encoding="utf-8")
+    locked = threading.Event()
+
+    def hold_lock():
+        with open(target, encoding="utf-8"):
+            locked.set()
+            time.sleep(0.4)
+
+    holder = threading.Thread(target=hold_lock)
+    holder.start()
+    assert locked.wait(timeout=2)
+    atomic_write_text(target, "new content\n")
+    holder.join()
+    assert target.read_text(encoding="utf-8") == "new content\n"
 
 
 def test_projection_rebuild_after_delete_and_locked_file_failure(tmp_path):

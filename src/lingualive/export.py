@@ -8,7 +8,7 @@ import os
 import tempfile
 from pathlib import Path
 
-from .config import atomic_write_json
+from .config import atomic_write_json, os_replace_with_retry
 from .contracts import SegmentState
 from .quota import iso_now
 from .storage import Storage
@@ -22,7 +22,7 @@ def atomic_write_text(path: Path, text: str) -> None:
             fh.write(text)
             fh.flush()
             os.fsync(fh.fileno())
-        os.replace(temp_name, path)
+        os_replace_with_retry(temp_name, path)
     except BaseException:
         with contextlib.suppress(OSError):
             os.unlink(temp_name)
