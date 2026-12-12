@@ -101,6 +101,8 @@ uv sync --frozen
 
 Some tests use real local model artifacts when they are already installed and skip them otherwise. Real Windows audio playback, human quality review, the 4-hour soak, and live authorized Azure validation are separate acceptance gates and are not claimed by unit tests.
 
+Performance and stability measurements are reproducible: `scripts/measure_pipeline.py` runs the paced end-to-end latency benchmark, `scripts/soak_pipeline.py` runs the multi-hour stability soak with telemetry, `scripts/analyze_soak.py` independently audits a soak archive for completeness, and `scripts/measure_asr_fixed_cost.py` demonstrates the fixed per-segment ASR cost that drives the latency numbers. Results are written under `benchmarks/`.
+
 ## Repository layout
 
 - `src/lingualive/` — application source
