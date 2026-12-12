@@ -86,6 +86,28 @@ class ProjectionService:
             return transcript_path, status_path, False
 
 
+def rebuild_interrupted_projections(storage: Storage) -> int:
+    """Reproject interrupted sessions that have completed segments.
+
+    Projection is eventually consistent only while the process is alive: a
+    completion committed inside the shutdown or crash window may never reach
+    the transcript files, and nothing else retriggers those rebuilds. Startup
+    recovery makes the projection stream self-healing. Interrupted sessions
+    never accept new work, so one rebuild per startup converges them.
+    """
+
+    projection = ProjectionService(storage)
+    rebuilt = 0
+    for session in storage.list_sessions():
+        if session.state.value != "INTERRUPTED":
+            continue
+        if storage.session_counts(session.id)["COMPLETE"] == 0:
+            continue
+        _, _, exported = projection.rebuild_session(session.id)
+        rebuilt += int(exported)
+    return rebuilt
+
+
 def _select_text(segment, mode: str) -> str:
     source = (segment.source_text or "").strip()
     target = (segment.target_text or "").strip()

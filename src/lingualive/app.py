@@ -14,6 +14,7 @@ from .audio import WasapiLoopbackSource, WavPcmSource
 from .config import AppConfig, ConfigStore
 from .contracts import CaptureStatus
 from .credentials import CredentialStore, default_credential_store
+from .export import rebuild_interrupted_projections
 from .localization import tr
 from .logging_config import setup_logging
 from .models import load_manifest, require_verified_artifact, verify_artifact
@@ -54,6 +55,7 @@ def load_runtime(
         config.asr_profile = asr_profile
     storage = Storage(data_dir)
     storage.recover_startup()
+    rebuild_interrupted_projections(storage)
     manifest = load_manifest(repo_root() / "models.lock.json")
     vad_artifact = manifest["silero-vad"]
     vad_dir = require_verified_artifact(vad_artifact, model_root)

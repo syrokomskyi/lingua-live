@@ -7,6 +7,7 @@ import textwrap
 import uuid
 
 from lingualive.contracts import SegmentState
+from lingualive.export import rebuild_interrupted_projections
 from lingualive.quota import estimate_billable_chars
 from lingualive.storage import Storage
 
@@ -143,4 +144,35 @@ def test_uncertain_http_success_before_commit_is_not_refunded_or_committed(tmp_p
         expected_generation=1,
     )
     assert storage.quota_usage_since("2000-01-01T00:00:00Z") == 2 * estimate_billable_chars("hello")
+    storage.close()
+
+
+def test_kill_after_complete_rebuilds_transcript_projection_at_startup(tmp_path):
+    """Completions committed inside a crash window may never reach the transcript.
+
+    The projection stream is eventually consistent only while the process lives;
+    startup recovery must make it self-healing for interrupted sessions instead
+    of leaving transcript files permanently stale while SQLite is complete.
+    """
+    attempt = str(uuid.uuid4())
+    run_hard_exit_script(
+        tmp_path,
+        f"""
+        sid=storage.create_session(title='crash',target_lang='de',source_mode='en',profile_id='p')
+        gid,_=storage.add_captured_segment(session_id=sid,start_ms=0,end_ms=100,pcm16le=b'\x01'*320)
+        assert storage.complete_asr_recognized(segment_id=gid,text='hello',source_lang='en',model_revision='test')
+        assert storage.begin_translation(segment_id=gid,attempt_id={attempt!r},profile_id='p',text='hello',cap_chars=100,consent=True,expected_generation=1)
+        assert storage.complete_translation(segment_id=gid,attempt_id={attempt!r},target_text='hallo welt',provider='azure-translator-v3',expected_generation=1)
+        """,
+    )
+    session_id_check = None
+    storage = Storage(tmp_path)
+    storage.recover_startup()
+    session = storage.list_sessions()[0]
+    session_id_check = session.id
+    transcript = tmp_path / "sessions" / session.id / "transcript.de.txt"
+    assert not transcript.exists(), "test setup invalid: nothing should have projected before startup recovery"
+    rebuilt = rebuild_interrupted_projections(storage)
+    assert rebuilt == 1, "interrupted session with completed segments must be reprojected exactly once"
+    assert "hallo welt" in transcript.read_text(encoding="utf-8")
     storage.close()
