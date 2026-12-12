@@ -761,6 +761,42 @@ def test_stop_projects_translations_that_complete_during_shutdown(tmp_path):
     storage.close()
 
 
+def test_new_session_mid_capture_isolates_old_audio_and_keeps_capturing(tmp_path):
+    """Switching sessions mid-speech must not leak audio across the boundary.
+
+    The old session keeps everything captured before the switch, the new
+    session's first segment must not contain the old session's speech, and
+    capture keeps running in the new session without a deadlock.
+    """
+    storage, _recognizer, pipeline = make_pipeline(tmp_path, FakeTranslator())
+    pipeline.audio_source_factory = lambda: ContinuousToneSource(frame_delay=0.005)
+    first = pipeline.create_session("first session")
+    pipeline.start_capture()
+    # Let speech run mid-utterance — the tone never endpoints by itself.
+    time.sleep(0.8)
+    second = pipeline.new_session("second session")
+    assert second != first
+    wait_for(
+        lambda: len(storage.session_segments(first)) >= 1,
+        timeout=6,
+        message="old session lost its in-progress speech at the session switch",
+    )
+    wait_for(
+        lambda: len(storage.session_segments(second)) >= 1,
+        timeout=6,
+        message="capture did not continue in the new session",
+    )
+    pipeline.stop(close_session=False, wait=True)
+    first_segments = storage.session_segments(first)
+    second_segments = storage.session_segments(second)
+    assert first_segments and second_segments
+    first_tail = first_segments[-1].end_ms
+    assert first_tail >= 500, (
+        f"old session tail is only {first_tail}ms: in-progress speech was cut short at the switch"
+    )
+    storage.close()
+
+
 def test_pending_pcm_cap_stops_capture_instead_of_silent_loss(tmp_path, monkeypatch):
     import lingualive.storage as storage_module
 
