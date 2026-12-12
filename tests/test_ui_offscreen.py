@@ -4,7 +4,7 @@ import os
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QLabel
 
 from lingualive.config import AppConfig
 from lingualive.credentials import MemoryCredentialStore
@@ -88,3 +88,48 @@ def test_stale_completion_policy_filters_old_segments_from_automatic_overlay():
         segment_end_ms=9_000,
         latest_capture_end_ms=10_000,
     )
+
+
+def test_tray_tooltip_status_is_localized(tmp_path):
+    qapp()
+    from lingualive.ui.tray import TrayController
+
+    tray = TrayController("de", {})
+    tray.set_status("listening", "on", "ok")
+    tooltip = tray.tray.toolTip()
+    assert "Aufnahme" in tooltip, f"German UI must not show English status labels: {tooltip!r}"
+    assert "capture:" not in tooltip.lower() or "aufnahme" in tooltip.lower()
+    tray_en = TrayController("en", {})
+    tray_en.set_status("listening", "on", "ok")
+    assert "Capture" in tray_en.tray.toolTip()
+
+
+def test_settings_dialog_title_and_note_are_localized(tmp_path):
+    qapp()
+    from lingualive.ui.settings import SettingsDialog
+
+    cfg = AppConfig(locale="de")
+    dialog = SettingsDialog(cfg, MemoryCredentialStore(), Storage(tmp_path))
+    assert dialog.windowTitle() == "Einstellungen", (
+        f"settings title must be localized, got {dialog.windowTitle()!r}"
+    )
+    note_texts = [
+        child.text()
+        for child in dialog.findChildren(QLabel)
+        if hasattr(child, "text") and child.text()
+    ]
+    assert not any("Changing target language" in text for text in note_texts), (
+        "hardcoded English note must not appear in the German settings dialog"
+    )
+    dialog.storage.close()
+
+
+def test_overlay_bilingual_original_prefix_is_localized():
+    qapp()
+    overlay = OverlayWindow(
+        {"mode": "bilingual", "x": 0, "y": 0, "width": 300, "height": 100}, locale="de"
+    )
+    overlay.show_phrase(source="hello", target="hallo")
+    text = overlay.label.text()
+    assert "[Original]" in text, f"German UI must use the localized prefix: {text!r}"
+    assert "[original]" not in text

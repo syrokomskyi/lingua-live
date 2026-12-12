@@ -6,10 +6,13 @@ from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QColor, QGuiApplication, QMouseEvent, QPalette
 from PySide6.QtWidgets import QLabel, QVBoxLayout, QWidget
 
+from lingualive.localization import tr
+
 
 class OverlayWindow(QWidget):
-    def __init__(self, config_overlay: dict):
+    def __init__(self, config_overlay: dict, locale: str = "en"):
         super().__init__()
+        self.locale = locale
         self.mode = str(config_overlay.get("mode", "target"))
         self.edit_mode = False
         self._drag_offset = None
@@ -97,7 +100,11 @@ class OverlayWindow(QWidget):
             if self._target:
                 parts.append(self._target)
             if self._source:
-                parts.append(f"[original] {self._source}" if self._target else self._source)
+                parts.append(
+                    f"{tr(self.locale, 'overlay.original')} {self._source}"
+                    if self._target
+                    else self._source
+                )
             text = "\n".join(parts)
         if self._stale and text:
             text = f"⌛ {text}"

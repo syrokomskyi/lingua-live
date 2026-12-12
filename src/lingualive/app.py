@@ -14,6 +14,7 @@ from .audio import WasapiLoopbackSource, WavPcmSource
 from .config import AppConfig, ConfigStore
 from .contracts import CaptureStatus
 from .credentials import CredentialStore, default_credential_store
+from .localization import tr
 from .logging_config import setup_logging
 from .models import load_manifest, require_verified_artifact, verify_artifact
 from .pipeline import Pipeline
@@ -296,7 +297,7 @@ def run_gui(*, data_dir: Path, model_root: Path) -> int:
     logger.info("gui startup")
     lock = QLockFile(str(data_dir / "lingualive.lock"))
     if not lock.tryLock(100):
-        QMessageBox.warning(None, "LinguaLive", "LinguaLive is already running.")
+        QMessageBox.warning(None, "LinguaLive", tr("en", "app.already_running"))
         return 3
 
     config_store = ConfigStore(data_dir)
@@ -306,7 +307,7 @@ def run_gui(*, data_dir: Path, model_root: Path) -> int:
         QMessageBox.warning(
             None,
             "LinguaLive",
-            f"Configuration is invalid; capture is blocked. Repair or remove config.json. ({type(exc).__name__})",
+            tr("en", "app.config_invalid", error=type(exc).__name__),
         )
         return 4
     storage = Storage(data_dir)
@@ -325,7 +326,7 @@ def run_gui(*, data_dir: Path, model_root: Path) -> int:
         QMessageBox.warning(
             None,
             "LinguaLive",
-            f"Startup blocked: {type(exc).__name__}. Run scripts/install.ps1 or repair verified local models.",
+            tr(config.locale, "app.startup_blocked", error=type(exc).__name__),
         )
         storage.close()
         return 4
@@ -339,7 +340,7 @@ def run_gui(*, data_dir: Path, model_root: Path) -> int:
 
     bridge = Bridge()
     pipeline = build_pipeline(resources, audio_source_factory=wasapi_factory(resources.config))
-    overlay = OverlayWindow(resources.config.overlay)
+    overlay = OverlayWindow(resources.config.overlay, locale=resources.config.locale)
 
     class DesktopController(QObject):
         def __init__(self):
@@ -483,9 +484,15 @@ def run_gui(*, data_dir: Path, model_root: Path) -> int:
                     fmt="txt",
                     mode=export_mode,
                 )
-                self.tray.show_message("LinguaLive", f"export written: {path.name}")
+                self.tray.show_message(
+                    "LinguaLive",
+                    tr(resources.config.locale, "tray.msg.export_written", name=path.name),
+                )
             except Exception as exc:
-                self.tray.show_message("LinguaLive", f"export failed: {type(exc).__name__}")
+                self.tray.show_message(
+                    "LinguaLive",
+                    tr(resources.config.locale, "tray.msg.export_failed", error=type(exc).__name__),
+                )
 
         def settings(self):
             old_target = resources.config.target_lang
@@ -539,7 +546,7 @@ def run_gui(*, data_dir: Path, model_root: Path) -> int:
             config_store.save(resources.config)
             pipeline.config = resources.config
             pipeline.reset_translation_client()
-            self.tray.show_message("LinguaLive", "cloud sending stopped")
+            self.tray.show_message("LinguaLive", tr(resources.config.locale, "tray.msg.stopcloud"))
 
         def exit_app(self):
             pipeline.pause_capture()

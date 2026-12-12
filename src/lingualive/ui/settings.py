@@ -6,6 +6,7 @@ from PySide6.QtWidgets import QLabel
 
 from lingualive.config import AppConfig
 from lingualive.credentials import CredentialStore
+from lingualive.localization import tr
 from lingualive.storage import Storage
 from lingualive.ui.onboarding import OnboardingDialog
 
@@ -15,9 +16,7 @@ class SettingsDialog(OnboardingDialog):
         self, config: AppConfig, credentials: CredentialStore, storage: Storage, parent=None
     ):
         super().__init__(config, credentials, storage, parent)
-        self.setWindowTitle("LinguaLive settings")
-        note = QLabel(
-            "Changing target language applies to the next new session. Cloud consent can be revoked here at any time."
-        )
+        self.setWindowTitle(tr(config.locale, "settings.title"))
+        note = QLabel(tr(config.locale, "settings.note"))
         note.setWordWrap(True)
         self.layout().insertWidget(1, note)

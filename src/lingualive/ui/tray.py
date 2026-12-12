@@ -53,8 +53,13 @@ class TrayController:
         self.tray.show()
 
     def set_status(self, capture: str, cloud: str, archive: str) -> None:
+        labels = (
+            tr(self.locale, "status.capture"),
+            tr(self.locale, "status.cloud"),
+            tr(self.locale, "status.archive"),
+        )
         self.tray.setToolTip(
-            f"LinguaLive — capture: {capture} · cloud: {cloud} · archive: {archive}"
+            f"LinguaLive — {labels[0]}: {capture} · {labels[1]}: {cloud} · {labels[2]}: {archive}"
         )
 
     def show_message(self, title: str, message: str) -> None:
