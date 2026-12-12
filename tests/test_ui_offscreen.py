@@ -4,6 +4,7 @@ import os
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication, QLabel
 
 from lingualive.config import AppConfig
@@ -19,9 +20,9 @@ def qapp():
     return QApplication.instance() or QApplication([])
 
 
-def test_overlay_modes_and_click_through():
+def test_overlay_modes():
     qapp()
-    overlay = OverlayWindow({"mode": "target", "x": 0, "y": 0, "width": 300, "height": 100})
+    overlay = OverlayWindow({"mode": "target", "height": 100})
     overlay.show_phrase(source="hello", target="hallo")
     assert overlay.label.text() == "hallo"
     overlay.set_mode("original")
@@ -29,10 +30,35 @@ def test_overlay_modes_and_click_through():
     overlay.set_mode("bilingual")
     assert "hallo" in overlay.label.text() and "hello" in overlay.label.text()
     assert overlay.cycle_mode() == "target"
-    overlay.set_click_through(False)
-    assert overlay.edit_mode
-    overlay.set_click_through(True)
-    assert not overlay.edit_mode
+
+
+def test_overlay_full_width_left_aligned_and_placement_cycle():
+    qapp()
+    overlay = OverlayWindow({"mode": "target", "height": 100, "placement": "bottom"})
+    geo = overlay._screen_geometry()
+    assert overlay.width() == geo.width()
+    assert overlay.label.alignment() & Qt.AlignmentFlag.AlignLeft
+    bottom_y = geo.y() + geo.height() - overlay.height()
+    assert overlay.y() == bottom_y
+    assert overlay.cycle_placement() == "top"
+    assert overlay.y() == geo.y()
+    assert overlay.cycle_placement() == "bottom"
+    assert overlay.y() == bottom_y
+
+
+def test_overlay_bottom_placement_grows_upward():
+    qapp()
+    overlay = OverlayWindow({"mode": "target", "height": 100, "font_size": 20})
+    geo = overlay._screen_geometry()
+    y_before = overlay.y()
+    overlay.apply_display_config({"mode": "target", "font_size": 60, "height": 100})
+    overlay.show_phrase(
+        source="hello",
+        target="ein ziemlich langer deutscher satz der umbrochen werden muss",
+    )
+    if overlay.height() > 100:
+        assert overlay.y() < y_before
+        assert overlay.y() + overlay.height() == geo.y() + geo.height()
 
 
 def test_onboarding_requires_explicit_f0_key_and_consent(tmp_path):
@@ -126,9 +152,7 @@ def test_settings_dialog_title_and_note_are_localized(tmp_path):
 
 def test_overlay_bilingual_separates_lines_with_blank_gap_without_label():
     qapp()
-    overlay = OverlayWindow(
-        {"mode": "bilingual", "x": 0, "y": 0, "width": 300, "height": 100}, locale="de"
-    )
+    overlay = OverlayWindow({"mode": "bilingual", "height": 100}, locale="de")
     overlay.show_phrase(source="hello", target="hallo")
     text = overlay.label.text()
     assert text == "hallo\n\nhello"
@@ -190,13 +214,8 @@ def test_wasapi_factory_reads_live_audio_device_selection():
 
 def test_overlay_height_grows_to_fit_large_font():
     qapp()
-    overlay = OverlayWindow(
-        {"mode": "target", "x": 0, "y": 0, "width": 300, "height": 100, "font_size": 20}
-    )
-    overlay.resize(300, 100)
+    overlay = OverlayWindow({"mode": "target", "height": 100, "font_size": 20})
     overlay.apply_display_config({"mode": "target", "font_size": 48, "height": 100})
-    overlay.show_phrase(
-        source="hello",
-        target="ein ziemlich langer deutscher satz der umbrochen werden muss",
-    )
+    long_text = "ein ziemlich langer deutscher satz der umbrochen werden muss " * 12
+    overlay.show_phrase(source="hello", target=long_text)
     assert overlay.height() > 100

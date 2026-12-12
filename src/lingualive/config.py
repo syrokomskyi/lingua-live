@@ -76,14 +76,12 @@ class AppConfig:
     quota_cap_chars: int = DEFAULT_LOCAL_QUOTA_CHARS
     overlay: dict[str, Any] = field(
         default_factory=lambda: {
-            "x": 80,
-            "y": 80,
-            "width": 900,
             "height": 130,
             "opacity": 0.82,
             "font_size": 28,
             "mode": "target",
             "monitor": 0,
+            "placement": "bottom",
             "hide_after_seconds": 6,
         }
     )

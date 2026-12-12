@@ -1,10 +1,12 @@
-"""Always-on-top subtitle overlay."""
+"""Always-on-top full-width subtitle overlay with top/bottom placement."""
 
 from __future__ import annotations
 
 from PySide6.QtCore import Qt, QTimer
-from PySide6.QtGui import QColor, QGuiApplication, QMouseEvent, QPalette
+from PySide6.QtGui import QColor, QGuiApplication, QPalette
 from PySide6.QtWidgets import QLabel, QVBoxLayout, QWidget
+
+PLACEMENTS = ("bottom", "top")
 
 
 class OverlayWindow(QWidget):
@@ -12,8 +14,10 @@ class OverlayWindow(QWidget):
         super().__init__()
         self.locale = locale
         self.mode = str(config_overlay.get("mode", "target"))
-        self.edit_mode = False
-        self._drag_offset = None
+        self.placement = str(config_overlay.get("placement", "bottom"))
+        if self.placement not in PLACEMENTS:
+            self.placement = "bottom"
+        self.monitor = int(config_overlay.get("monitor", 0))
         self._source = ""
         self._target = ""
         self._stale = False
@@ -26,17 +30,12 @@ class OverlayWindow(QWidget):
         )
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, True)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
-        self.setGeometry(
-            int(config_overlay.get("x", 80)),
-            int(config_overlay.get("y", 80)),
-            int(config_overlay.get("width", 900)),
-            int(config_overlay.get("height", 130)),
-        )
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
         self.opacity = float(config_overlay.get("opacity", 0.82))
         self._font_size = int(config_overlay.get("font_size", 28))
         self.label = QLabel("", self)
         self.label.setWordWrap(True)
-        self.label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.label.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
         self._apply_font()
         layout = QVBoxLayout(self)
         layout.setContentsMargins(12, 8, 12, 8)
@@ -45,7 +44,21 @@ class OverlayWindow(QWidget):
         self._clear_timer.setSingleShot(True)
         self._clear_timer.timeout.connect(self.clear_text)
         self._apply_style()
-        self.set_click_through(True)
+        self.resize(self._screen_geometry().width(), self._min_height)
+        self._reposition()
+
+    def _screen_geometry(self):
+        screens = QGuiApplication.screens()
+        if not screens:
+            return self.geometry()
+        index = self.monitor if 0 <= self.monitor < len(screens) else 0
+        return screens[index].availableGeometry()
+
+    def _reposition(self) -> None:
+        geo = self._screen_geometry()
+        self.resize(geo.width(), self.height())
+        y = geo.y() if self.placement == "top" else geo.y() + geo.height() - self.height()
+        self.move(geo.x(), y)
 
     def _apply_style(self) -> None:
         alpha = max(0.25, min(1.0, self.opacity))
@@ -71,6 +84,10 @@ class OverlayWindow(QWidget):
         )
         self._min_height = int(config_overlay.get("height", self._min_height))
         self._font_size = int(config_overlay.get("font_size", self._font_size))
+        self.monitor = int(config_overlay.get("monitor", self.monitor))
+        placement = str(config_overlay.get("placement", self.placement))
+        if placement in PLACEMENTS:
+            self.placement = placement
         self._apply_font()
         self._render()
 
@@ -84,11 +101,7 @@ class OverlayWindow(QWidget):
             needed = max(self._min_height, self.label.heightForWidth(avail) + chrome)
         if self.height() != needed:
             self.resize(self.width(), needed)
-
-    def set_click_through(self, enabled: bool) -> None:
-        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, enabled)
-        self.edit_mode = not enabled
-        self.update()
+        self._reposition()
 
     def set_mode(self, mode: str) -> None:
         if mode not in {"target", "original", "bilingual"}:
@@ -100,6 +113,11 @@ class OverlayWindow(QWidget):
         order = ["target", "original", "bilingual"]
         self.set_mode(order[(order.index(self.mode) + 1) % len(order)])
         return self.mode
+
+    def cycle_placement(self) -> str:
+        self.placement = "top" if self.placement == "bottom" else "bottom"
+        self._reposition()
+        return self.placement
 
     def show_phrase(self, *, source: str | None, target: str | None, stale: bool = False) -> None:
         self._source = (source or "").strip()
@@ -133,31 +151,3 @@ class OverlayWindow(QWidget):
             text = f"⌛ {text}"
         self.label.setText(text)
         self._fit_height()
-
-    def mousePressEvent(self, event: QMouseEvent) -> None:
-        if self.edit_mode and event.button() == Qt.MouseButton.LeftButton:
-            self._drag_offset = event.globalPosition().toPoint() - self.frameGeometry().topLeft()
-            event.accept()
-            return
-        super().mousePressEvent(event)
-
-    def mouseMoveEvent(self, event: QMouseEvent) -> None:
-        if (
-            self.edit_mode
-            and self._drag_offset is not None
-            and event.buttons() & Qt.MouseButton.LeftButton
-        ):
-            self.move(event.globalPosition().toPoint() - self._drag_offset)
-            event.accept()
-            return
-        super().mouseMoveEvent(event)
-
-    def mouseReleaseEvent(self, event: QMouseEvent) -> None:
-        self._drag_offset = None
-        super().mouseReleaseEvent(event)
-
-    def move_to_monitor(self, monitor_index: int) -> None:
-        screens = QGuiApplication.screens()
-        if 0 <= monitor_index < len(screens):
-            geo = screens[monitor_index].availableGeometry()
-            self.move(geo.x() + 80, geo.y() + 80)

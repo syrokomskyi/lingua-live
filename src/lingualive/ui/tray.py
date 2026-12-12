@@ -35,7 +35,7 @@ class TrayController:
             ("resume", "tray.resume"),
             ("show", "tray.show"),
             ("mode", "tray.mode"),
-            ("editposition", "tray.editposition"),
+            ("placement", "tray.placement"),
             ("settings", "tray.settings"),
             ("history", "tray.history"),
             ("new", "tray.new"),

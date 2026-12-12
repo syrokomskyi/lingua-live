@@ -371,7 +371,7 @@ def run_gui(*, data_dir: Path, model_root: Path) -> int:
                     "resume": self.resume,
                     "show": self.toggle_overlay,
                     "mode": self.cycle_mode,
-                    "editposition": self.edit_position,
+                    "placement": self.cycle_placement,
                     "settings": self.settings,
                     "history": self.history,
                     "new": self.new_session,
@@ -459,19 +459,10 @@ def run_gui(*, data_dir: Path, model_root: Path) -> int:
             resources.config.overlay["mode"] = mode
             config_store.save(resources.config)
 
-        def edit_position(self):
-            overlay.set_click_through(overlay.edit_mode)
-            overlay.show()
-            if not overlay.edit_mode:
-                resources.config.overlay.update(
-                    {
-                        "x": overlay.x(),
-                        "y": overlay.y(),
-                        "width": overlay.width(),
-                        "height": overlay.height(),
-                    }
-                )
-                config_store.save(resources.config)
+        def cycle_placement(self):
+            placement = overlay.cycle_placement()
+            resources.config.overlay["placement"] = placement
+            config_store.save(resources.config)
 
         def show_previous(self):
             if not self.recent_phrases:
@@ -514,7 +505,6 @@ def run_gui(*, data_dir: Path, model_root: Path) -> int:
             old_target = resources.config.target_lang
             storage_region_before = resources.config.azure_region
             endpoint_before = resources.config.endpoint
-            monitor_before = int(resources.config.overlay.get("monitor", 0))
             dialog = SettingsDialog(resources.config, resources.credentials, storage)
             if dialog.exec() == SettingsDialog.DialogCode.Accepted:
                 resources.config = dialog.config
@@ -522,9 +512,6 @@ def run_gui(*, data_dir: Path, model_root: Path) -> int:
                 pipeline.config = resources.config
                 pipeline.reset_translation_client()
                 overlay.apply_display_config(resources.config.overlay)
-                monitor_after = int(resources.config.overlay.get("monitor", 0))
-                if monitor_after != monitor_before:
-                    overlay.move_to_monitor(monitor_after)
                 self.hotkeys.unregister_all()
                 self._register_hotkeys()
                 if (
