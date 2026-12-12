@@ -113,6 +113,8 @@ def make_pipeline(tmp_path: Path, translator: FakeTranslator):
 
 def test_console_vertical_slice_durable_asr_translation_and_txt(tmp_path):
     storage, recognizer, pipeline = make_pipeline(tmp_path, FakeTranslator())
+    event_times = {}
+    pipeline.subscribe(lambda kind, payload: event_times.setdefault(kind, dict(payload)))
     session_id = pipeline.create_session("integration")
     pipeline.start_capture()
     txt = tmp_path / "sessions" / session_id / "transcript.de.txt"
@@ -129,6 +131,14 @@ def test_console_vertical_slice_durable_asr_translation_and_txt(tmp_path):
     assert segments[0].mt_provider == "azure-translator-v3"
     assert recognizer.calls == 1
     assert storage.quota_usage_since("2000-01-01T00:00:00Z") == len("hello world")
+    assert "complete" in event_times and "projection" in event_times
+    projection_delay = (
+        event_times["projection"]["monotonic"] - event_times["complete"]["committed_monotonic"]
+    )
+    assert projection_delay < 1.0, (
+        "Automatic TXT projection must be written within one second of durable completion "
+        "under normal load; inspect the projection worker scheduling path."
+    )
     pipeline.stop()
     storage.close()
 
@@ -329,5 +339,72 @@ def test_quota_warning_event_at_eighty_percent(tmp_path):
     pipeline.start_capture()
     wait_for(lambda: bool(warnings), timeout=5, message="80% quota warning was not emitted")
     assert warnings[0]["safe_code"] == "local_quota_80_percent"
+    pipeline.stop()
+    storage.close()
+
+
+class TwoBurstSource:
+    def frames(self):
+        tone = np.full(VAD_FRAME_SAMPLES, 0.25, dtype=np.float32)
+        silence = np.zeros(VAD_FRAME_SAMPLES, dtype=np.float32)
+        monotonic = 0
+        for _burst in range(2):
+            for _idx in range(10):
+                yield AudioFrame(samples=tone, sample_rate=16000, monotonic_ms=monotonic)
+                monotonic += 32
+            for _idx in range(16):
+                yield AudioFrame(samples=silence, sample_rate=16000, monotonic_ms=monotonic)
+                monotonic += 32
+
+    def close(self):
+        return
+
+
+class BlockingTranslator:
+    def __init__(self):
+        import threading
+
+        self.started = threading.Event()
+        self.release = threading.Event()
+        self.calls = 0
+
+    def translate(self, *, text, source_lang, target_lang, attempt_id):
+        self.calls += 1
+        self.started.set()
+        if not self.release.wait(3):
+            raise AssertionError("test deadlock waiting for translation release")
+        return TranslationSuccess(text=f"DE::{text}", target_lang=target_lang)
+
+
+def test_slow_http_does_not_block_independent_asr_worker(tmp_path):
+    translator = BlockingTranslator()
+    storage, recognizer, pipeline = make_pipeline(tmp_path, translator)
+    pipeline.audio_source_factory = TwoBurstSource
+    session_id = pipeline.create_session("slow network")
+    pipeline.start_capture()
+    assert translator.started.wait(3), "first translation did not reach the blocking HTTP boundary"
+    wait_for(
+        lambda: recognizer.calls == 2
+        and len(
+            [
+                segment
+                for segment in storage.session_segments(session_id)
+                if segment.state in {SegmentState.RECOGNIZED, SegmentState.TRANSLATING}
+            ]
+        )
+        == 2,
+        timeout=5,
+        message="ASR waited behind the in-flight HTTP worker instead of processing the next segment",
+    )
+    translator.release.set()
+    wait_for(
+        lambda: len(storage.session_segments(session_id)) == 2
+        and all(
+            segment.state == SegmentState.COMPLETE
+            for segment in storage.session_segments(session_id)
+        ),
+        timeout=5,
+        message="segments did not drain after the slow HTTP boundary recovered",
+    )
     pipeline.stop()
     storage.close()

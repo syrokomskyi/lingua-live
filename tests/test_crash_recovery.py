@@ -17,10 +17,7 @@ def run_hard_exit_script(tmp_path, body: str):
         "import os\n"
         "from pathlib import Path\n"
         "from lingualive.storage import Storage\n"
-        f"storage = Storage(Path({str(tmp_path)!r}))\n"
-        + textwrap.dedent(body)
-        + "storage.close()\n"
-        + "os._exit(0)\n"
+        f"storage = Storage(Path({str(tmp_path)!r}))\n" + textwrap.dedent(body) + "os._exit(0)\n"
     )
     script.write_text(script_text, encoding="utf-8")
     completed = subprocess.run(
@@ -43,6 +40,10 @@ def test_kill_after_captured_preserves_pcm_for_startup_recovery(tmp_path):
     assert len(segments) == 1
     assert segments[0].state == SegmentState.CAPTURED
     assert segments[0].pending_pcm == b"\x01" * 320
+    session = storage.list_sessions()[0]
+    assert session.state.value == "INTERRUPTED"
+    events = storage.session_events(session.id)
+    assert any(row["type"] == "unknown_tail_gap" for row in events)
     storage.close()
 
 
@@ -92,4 +93,54 @@ def test_kill_after_complete_does_not_duplicate_or_reopen_segment(tmp_path):
         provider="azure-translator-v3",
         expected_generation=1,
     )
+    storage.close()
+
+
+def test_kill_after_recognized_keeps_source_text_and_does_not_require_asr_rerun(tmp_path):
+    run_hard_exit_script(
+        tmp_path,
+        """
+        sid=storage.create_session(title='crash',target_lang='de',source_mode='en',profile_id='p')
+        gid,_=storage.add_captured_segment(session_id=sid,start_ms=0,end_ms=100,pcm16le=b'\x01'*320)
+        assert storage.complete_asr_recognized(segment_id=gid,text='hello',source_lang='en',model_revision='test')
+        """,
+    )
+    storage = Storage(tmp_path)
+    storage.recover_startup()
+    segment = storage.session_segments(storage.list_sessions()[0].id)[0]
+    assert segment.state == SegmentState.RECOGNIZED
+    assert segment.source_text == "hello"
+    assert segment.source_lang == "en"
+    assert segment.pending_pcm is None
+    storage.close()
+
+
+def test_uncertain_http_success_before_commit_is_not_refunded_or_committed(tmp_path):
+    attempt = str(uuid.uuid4())
+    run_hard_exit_script(
+        tmp_path,
+        f"""
+        sid=storage.create_session(title='crash',target_lang='de',source_mode='en',profile_id='p')
+        gid,_=storage.add_captured_segment(session_id=sid,start_ms=0,end_ms=100,pcm16le=b'\x01'*320)
+        assert storage.complete_asr_recognized(segment_id=gid,text='hello',source_lang='en',model_revision='test')
+        assert storage.begin_translation(segment_id=gid,attempt_id={attempt!r},profile_id='p',text='hello',cap_chars=100,consent=True,expected_generation=1)
+        """,
+    )
+    storage = Storage(tmp_path)
+    storage.recover_startup()
+    segment = storage.session_segments(storage.list_sessions()[0].id)[0]
+    assert segment.state == SegmentState.RECOGNIZED
+    assert segment.target_text is None
+    assert storage.quota_attempt_outcome(attempt) == "RESERVED"
+    assert storage.quota_usage_since("2000-01-01T00:00:00Z") == estimate_billable_chars("hello")
+    assert storage.begin_translation(
+        segment_id=segment.id,
+        attempt_id=str(uuid.uuid4()),
+        profile_id="p",
+        text="hello",
+        cap_chars=100,
+        consent=True,
+        expected_generation=1,
+    )
+    assert storage.quota_usage_since("2000-01-01T00:00:00Z") == 2 * estimate_billable_chars("hello")
     storage.close()

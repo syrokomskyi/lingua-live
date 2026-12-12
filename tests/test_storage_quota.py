@@ -217,3 +217,67 @@ def test_multithreaded_writer_serialization_and_sequence_integrity(tmp_path):
     stored = [segment.sequence for segment in storage.session_segments(session_id)]
     assert sorted(stored) == list(range(24))
     storage.close()
+
+
+def test_quota_exact_cap_boundary_succeeds_and_next_attempt_blocks(tmp_path):
+    storage = Storage(tmp_path)
+    _, segment_id = make_recognized(storage)
+    assert storage.begin_translation(
+        segment_id=segment_id,
+        attempt_id="exact-cap",
+        profile_id="p",
+        text="hello",
+        cap_chars=5,
+        consent=True,
+        expected_generation=1,
+    )
+    assert storage.quota_usage_since(iso_days_ago(1)) == 5
+
+    storage.recover_startup()
+    with pytest.raises(QuotaBlockedError, match="local_quota_cap"):
+        storage.begin_translation(
+            segment_id=segment_id,
+            attempt_id="after-cap",
+            profile_id="p",
+            text="x",
+            cap_chars=5,
+            consent=True,
+            expected_generation=1,
+        )
+    assert storage.quota_usage_since(iso_days_ago(1)) == 5
+    storage.close()
+
+
+def test_quota_survives_reinstall_reopen_key_rotation_and_session_deletion(tmp_path):
+    storage = Storage(tmp_path)
+    session_id, segment_id = make_recognized(storage)
+    assert storage.begin_translation(
+        segment_id=segment_id,
+        attempt_id="durable-quota",
+        profile_id="old-profile",
+        text="hello",
+        cap_chars=100,
+        consent=True,
+        expected_generation=1,
+    )
+    assert storage.delete_session(session_id)
+    storage.close()
+
+    reopened = Storage(tmp_path)
+    reopened.recover_startup()
+    usage = reopened.quota_usage_since(iso_days_ago(1))
+    assert usage == estimate_billable_chars("hello")
+    new_session_id, new_segment_id = make_recognized(reopened)
+    with pytest.raises(QuotaBlockedError, match="local_quota_cap"):
+        reopened.begin_translation(
+            segment_id=new_segment_id,
+            attempt_id="new-key-still-capped",
+            profile_id="rotated-profile",
+            text="x" * (100 - estimate_billable_chars("hello") + 1),
+            cap_chars=100,
+            consent=True,
+            expected_generation=1,
+        )
+    assert reopened.quota_usage_since(iso_days_ago(1)) == estimate_billable_chars("hello")
+    assert new_session_id != session_id
+    reopened.close()

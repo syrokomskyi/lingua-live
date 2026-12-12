@@ -482,6 +482,7 @@ class Pipeline:
                 if self.storage.complete_identity(
                     segment_id=job.id, expected_generation=session.generation
                 ):
+                    committed_monotonic = time.monotonic()
                     self._request_projection(job.session_id)
                     self._emit(
                         "complete",
@@ -489,6 +490,7 @@ class Pipeline:
                             "session_id": job.session_id,
                             "segment_id": job.id,
                             "provider": "identity",
+                            "committed_monotonic": committed_monotonic,
                         },
                     )
                 continue
@@ -554,6 +556,7 @@ class Pipeline:
                     expected_generation=session.generation,
                 )
                 if committed:
+                    committed_monotonic = time.monotonic()
                     self._transient_failures = 0
                     self.cloud_status = CloudStatus.READY
                     self._request_projection(job.session_id)
@@ -563,6 +566,7 @@ class Pipeline:
                             "session_id": job.session_id,
                             "segment_id": job.id,
                             "provider": result.provider,
+                            "committed_monotonic": committed_monotonic,
                         },
                     )
                 continue

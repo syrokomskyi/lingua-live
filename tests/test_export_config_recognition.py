@@ -89,6 +89,30 @@ def test_projection_txt_status_and_manual_unicode_exports(tmp_path):
     payload = json.loads(out_json.read_text(encoding="utf-8"))
     assert payload["segments"][0]["source_text"] == "Hello — café 😊"
     assert "test-key" not in out_json.read_text(encoding="utf-8")
+
+    for fmt in {"txt", "md", "srt", "json"}:
+        for mode in {"target", "source", "bilingual"}:
+            out = export_session(
+                storage,
+                session_id=session_id,
+                destination=tmp_path / "exports-matrix",
+                fmt=fmt,
+                mode=mode,
+            )
+            assert out.exists() and out.stat().st_size > 0
+            body = out.read_text(encoding="utf-8")
+            if fmt == "json":
+                matrix_payload = json.loads(body)
+                assert len(matrix_payload["segments"]) == 2
+            elif mode == "target":
+                assert "Hallo — Café 😊" in body
+                assert "Hello — café 😊" not in body
+            elif mode == "source":
+                assert "Hello — café 😊" in body
+                assert "Hallo — Café 😊" not in body
+            else:
+                assert "Hello — café 😊" in body
+                assert "Hallo — Café 😊" in body
     storage.close()
 
 
@@ -145,4 +169,84 @@ def test_projection_rebuild_after_delete_and_locked_file_failure(tmp_path):
             assert storage.session_counts(session_id)["COMPLETE"] == 1
         finally:
             msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+    storage.close()
+
+
+def test_projection_rebuild_writes_hundred_segment_transcript_within_one_second(tmp_path):
+    import time
+
+    storage = Storage(tmp_path)
+    session_id = storage.create_session(
+        title="projection perf", target_lang="de", source_mode="en", profile_id="p"
+    )
+    for index in range(100):
+        complete_segment(storage, session_id, index * 2000, f"source {index}", f"target {index}")
+    projection = ProjectionService(storage)
+    started = time.monotonic()
+    txt_path, _status_path, exported = projection.rebuild_session(session_id)
+    elapsed = time.monotonic() - started
+    assert exported
+    assert txt_path.exists()
+    assert elapsed < 1.0, (
+        "Automatic transcript projection must remain below the 1 second acceptance budget "
+        "for a normal 100-segment snapshot; inspect ProjectionService.rebuild_session."
+    )
+    storage.close()
+
+
+def test_export_snapshot_is_consistent_when_writer_commits_during_read(tmp_path, monkeypatch):
+    import threading
+
+    storage = Storage(tmp_path)
+    session_id = storage.create_session(
+        title="snapshot", target_lang="de", source_mode="en", profile_id="p"
+    )
+    complete_segment(storage, session_id, 0, "before", "vorher")
+    original_connect = storage._connect
+    pause_before_segments = threading.Event()
+    release_read = threading.Event()
+
+    def traced_connect():
+        conn = original_connect()
+
+        def trace(statement):
+            normalized = " ".join(statement.strip().upper().split())
+            if (
+                normalized.startswith("SELECT * FROM SEGMENTS")
+                and not pause_before_segments.is_set()
+            ):
+                pause_before_segments.set()
+                if not release_read.wait(2):
+                    raise RuntimeError("test writer did not finish before the read timeout")
+
+        conn.set_trace_callback(trace)
+        return conn
+
+    monkeypatch.setattr(storage, "_connect", traced_connect)
+    snapshot_result = []
+    snapshot_errors = []
+
+    def read_snapshot():
+        try:
+            snapshot_result.append(storage.export_snapshot(session_id))
+        except BaseException as exc:
+            snapshot_errors.append(exc)
+
+    reader = threading.Thread(target=read_snapshot)
+    reader.start()
+    assert pause_before_segments.wait(2), (
+        "export did not reach the segment read inside one snapshot transaction"
+    )
+    complete_segment(storage, session_id, 2000, "after", "nachher")
+    release_read.set()
+    reader.join(timeout=2)
+    assert not reader.is_alive()
+    if snapshot_errors:
+        raise snapshot_errors[0]
+    _session, segments, _events = snapshot_result[0]
+    assert [segment.sequence for segment in segments] == [0], (
+        "Manual export must use one SQLite read snapshot. If the later writer commit appears, "
+        "inspect export_snapshot transaction boundaries."
+    )
+    assert [segment.sequence for segment in storage.session_segments(session_id)] == [0, 1]
     storage.close()
