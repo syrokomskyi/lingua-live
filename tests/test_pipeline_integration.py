@@ -953,7 +953,7 @@ def test_auto_language_needs_language_segments_are_promoted_after_stabilization(
         raise AssertionError(
             "promoted segments never reached the automatic transcript; "
             f"events={event_summary}; archive_status={pipeline.archive_status}"
-        )
+        ) from None
 
     pipeline.stop(close_session=False)
     storage.close()

@@ -165,14 +165,16 @@ def test_kill_after_complete_rebuilds_transcript_projection_at_startup(tmp_path)
         assert storage.complete_translation(segment_id=gid,attempt_id={attempt!r},target_text='hallo welt',provider='azure-translator-v3',expected_generation=1)
         """,
     )
-    session_id_check = None
     storage = Storage(tmp_path)
     storage.recover_startup()
     session = storage.list_sessions()[0]
-    session_id_check = session.id
     transcript = tmp_path / "sessions" / session.id / "transcript.de.txt"
-    assert not transcript.exists(), "test setup invalid: nothing should have projected before startup recovery"
+    assert not transcript.exists(), (
+        "test setup invalid: nothing should have projected before startup recovery"
+    )
     rebuilt = rebuild_interrupted_projections(storage)
-    assert rebuilt == 1, "interrupted session with completed segments must be reprojected exactly once"
+    assert rebuilt == 1, (
+        "interrupted session with completed segments must be reprojected exactly once"
+    )
     assert "hallo welt" in transcript.read_text(encoding="utf-8")
     storage.close()
