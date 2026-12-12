@@ -1,0 +1,134 @@
+{
+  "schema": "lingualive/distil-spike@1",
+  "generated_at": "2026-12-12T12:48:36Z",
+  "config": {
+    "compute_type": "int8",
+    "cpu_threads": 4,
+    "beam_size": 1
+  },
+  "machine_note": "idle machine, no soak or other load running",
+  "fixed_cost_curves_en": {
+    "base": [
+      {
+        "slice_seconds_nominal": 1,
+        "elapsed_seconds": 0.796
+      },
+      {
+        "slice_seconds_nominal": 2,
+        "elapsed_seconds": 1.485
+      },
+      {
+        "slice_seconds_nominal": 4,
+        "elapsed_seconds": 1.719
+      },
+      {
+        "slice_seconds_nominal": 8,
+        "elapsed_seconds": 1.875
+      },
+      {
+        "slice_seconds_nominal": 16,
+        "elapsed_seconds": 2.078
+      }
+    ],
+    "distil-large-v3": [
+      {
+        "slice_seconds_nominal": 1,
+        "elapsed_seconds": 21.781
+      },
+      {
+        "slice_seconds_nominal": 2,
+        "elapsed_seconds": 22.078
+      },
+      {
+        "slice_seconds_nominal": 4,
+        "elapsed_seconds": 21.563
+      },
+      {
+        "slice_seconds_nominal": 8,
+        "elapsed_seconds": 21.593
+      },
+      {
+        "slice_seconds_nominal": 16,
+        "elapsed_seconds": 25.172
+      }
+    ],
+    "tiny": [
+      {
+        "slice_seconds_nominal": 1,
+        "elapsed_seconds": 1.094
+      },
+      {
+        "slice_seconds_nominal": 2,
+        "elapsed_seconds": 0.906
+      },
+      {
+        "slice_seconds_nominal": 4,
+        "elapsed_seconds": 0.953
+      },
+      {
+        "slice_seconds_nominal": 8,
+        "elapsed_seconds": 0.938
+      },
+      {
+        "slice_seconds_nominal": 16,
+        "elapsed_seconds": 1.156
+      }
+    ]
+  },
+  "per_language": {
+    "de": {
+      "fixture_seconds": 4.4,
+      "base": {
+        "elapsed_seconds": 1.688,
+        "rtf": 0.384,
+        "text": "Wir werden einen Weg finden. Dies ist ein Test."
+      },
+      "distil-large-v3": {
+        "elapsed_seconds": 21.734,
+        "rtf": 4.941,
+        "text": "We will find a way. This is a test."
+      },
+      "tiny": {
+        "elapsed_seconds": 0.969,
+        "rtf": 0.22,
+        "text": "Wir werden einen Weg finden. Dies ist ein Test."
+      }
+    },
+    "en": {
+      "fixture_seconds": 5.09,
+      "base": {
+        "elapsed_seconds": 1.828,
+        "rtf": 0.359,
+        "text": "We will find a way. This is a test of the Link will live speech system."
+      },
+      "distil-large-v3": {
+        "elapsed_seconds": 21.89,
+        "rtf": 4.302,
+        "text": "We will find a way. This is a test of the linguolive speech system."
+      },
+      "tiny": {
+        "elapsed_seconds": 0.954,
+        "rtf": 0.187,
+        "text": "We will find a way. This is a test of the link below of speech system."
+      }
+    },
+    "ru": {
+      "fixture_seconds": 6.08,
+      "base": {
+        "elapsed_seconds": 1.766,
+        "rtf": 0.291,
+        "text": "Мы найдем выход. Это проверка системы распознавания речи."
+      },
+      "distil-large-v3": {
+        "elapsed_seconds": 22.219,
+        "rtf": 3.655,
+        "text": "We'll find out. This is a ... ... ... ..."
+      },
+      "tiny": {
+        "elapsed_seconds": 0.984,
+        "rtf": 0.162,
+        "text": "Мы найдем выход. Это проверка системы распознавания речи."
+      }
+    }
+  }
+}

@@ -78,17 +78,52 @@ Trimming trailing silence (~250 ms available) lowers the non-ASR floor toward
 ~0.6 s but cannot touch the 2.3 s+ fixed ASR cost. Dead end as a primary
 strategy; useful as a complement to B/C.
 
+## Spike results (measured 2026-12-12, idle reference machine)
+
+Full data: `benchmarks/spike-whisper-family-latency.json`, reproducible via
+`scripts/spike_distil_whisper.py`. Fixed per-segment cost in seconds by
+nominal slice length (the flatness itself re-confirms fixed-cost dominance):
+
+| candidate | 2 s slice | 8 s slice | 16 s slice | de quality | ru quality | verdict |
+|---|---|---|---|---|---|---|
+| base (frozen) | 1.49 | 1.88 | 2.08 | correct | correct | status quo |
+| distil-large-v3 | 22.08 | 21.59 | 25.17 | translated to English (!) | hallucination collapse | **dead** |
+| tiny | 0.91 | 0.94 | 1.16 | correct | correct | marginal candidate |
+
+Decisive findings:
+
+1. **Option B as originally written (distil-whisper) is dead.** distil-large-v3
+   is 10–13x *slower* than base on CPU, not 2x faster — its published speedups
+   are relative to large-v3, whose 32-layer encoder is dozens of times heavier
+   than base's, and the encoder is exactly what the fixed 30 s window pays for.
+   distil-large-v3 is a GPU-class model. It also showed multilingual
+   reliability failure: German input produced an English *translation*, and
+   Russian collapsed into hallucination. The English-only distil-small/medium
+   variants were never admissible for this product's multilingual audience.
+2. **tiny is the only whisper-family candidate that fits the latency budget —
+   and only barely.** ~0.9–1.2 s fixed cost versus the ~1.0 s ASR budget means
+   end-to-end p50 lands at ~1.9–2.2 s: borderline at best, before jitter. On
+   the three short clean TTS fixtures tiny matched base on de/ru but was
+   noticeably worse on en. tiny's known weakness is hallucination on noisy or
+   long real speech — exactly what these fixtures do not test. Whether tiny
+   can meet the spec's quality gates is an open measurement question, not a
+   judgment call.
+3. The streaming-architecture option (C) is unaffected and remains the only
+   path that satisfies the latency target with margin rather than by a
+   borderline margin.
+
 ## Recommended path
 
-1. **Cheap spike first (hours, not days)**: measure `distil-large-v3` int8 on
-   the reference hardware with the existing benchmark harness — fixed cost per
-   segment and RTF for de/en/ru fixtures, plus a quality check on the same
-   fixtures. The harness and fixtures already exist; the spike does not touch
-   the frozen product.
-2. If distil lands ASR ≤ ~1.2 s with acceptable quality → Option B becomes a
-   credible minimal spec amendment (model list change only).
-3. If not → the honest choice is between Option A (accept degraded, close G13
-   as not-met with documented rationale) and scoping Option C into v1.2.
+1. ~~distil spike~~ — **done, see above: dead on both latency and multilingual
+   quality.**
+2. Optional next measurement (hours): tiny quality validation on harder,
+   noisier, longer real-speech material against the spec's quality gates. If
+   it fails — and published evidence suggests it will on real speech — the
+   whisper family is exhausted for G13.
+3. The honest choice then stands between Option A (accept degraded, close G13
+   as not-met with documented rationale), a tiny-based borderline amendment if
+   quality surprisingly holds, and scoping streaming ASR (Option C) into v1.2.
+   Only C meets the target with margin.
 
 No option is implemented or implied by this draft. The decision and any spec
 amendment belong to the owner.
