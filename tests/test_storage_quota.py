@@ -328,3 +328,24 @@ def test_pending_pcm_expires_after_24h_cap_and_is_evented(tmp_path):
     assert len(rows) == 1, "expiry must be recorded as an explicit durable event"
     assert "24h" in rows[0][1]
     storage.close()
+
+
+def test_manual_language_override_drives_need_language_segment_to_retry(tmp_path):
+    """Manual language correction is the user-facing recovery when auto-detection stalls."""
+    storage = Storage(tmp_path)
+    session_id = storage.create_session(
+        title="override", target_lang="de", source_mode="auto", profile_id="p"
+    )
+    segment_id, _seq = storage.add_captured_segment(
+        session_id=session_id, start_ms=0, end_ms=1000, pcm16le=b"" * 320
+    )
+    assert storage.complete_asr_needs_language(segment_id=segment_id, text="hallo", model_revision="test")
+    assert storage.set_segment_language_and_retry(segment_id, "de")
+    segment = [row for row in storage.session_segments(session_id) if row.id == segment_id][0]
+    assert segment.state == SegmentState.RECOGNIZED
+    assert segment.source_lang == "de"
+    assert segment.pending_pcm is None, "override reuses stored text; retaining PCM would invite re-ASR waste"
+    assert not storage.set_segment_language_and_retry(segment_id, "de"), (
+        "override must apply exactly once per NEEDS_LANGUAGE state, not rewrite settled segments"
+    )
+    storage.close()
