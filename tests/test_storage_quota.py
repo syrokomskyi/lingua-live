@@ -281,3 +281,52 @@ def test_quota_survives_reinstall_reopen_key_rotation_and_session_deletion(tmp_p
     assert reopened.quota_usage_since(iso_days_ago(1)) == estimate_billable_chars("hello")
     assert new_session_id != session_id
     reopened.close()
+
+
+def test_pending_pcm_expires_after_24h_cap_and_is_evented(tmp_path):
+    import sqlite3
+    from datetime import UTC, datetime, timedelta
+
+    storage = Storage(tmp_path)
+    session_id = storage.create_session(
+        title="expiry", target_lang="de", source_mode="en", profile_id="p"
+    )
+    old_segment, _ = storage.add_captured_segment(
+        session_id=session_id, start_ms=0, end_ms=1000, pcm16le=b"\x01" * 320
+    )
+    fresh_segment, _ = storage.add_captured_segment(
+        session_id=session_id, start_ms=1000, end_ms=2000, pcm16le=b"\x02" * 320
+    )
+    backdated = (
+        (datetime.now(UTC) - timedelta(hours=25)).isoformat(timespec="milliseconds").replace(
+            "+00:00", "Z"
+        )
+    )
+    conn = sqlite3.connect(tmp_path / "history.sqlite3")
+    conn.execute("UPDATE segments SET created_at=? WHERE id=?", (backdated, old_segment))
+    conn.commit()
+    conn.close()
+
+    # the next capture write triggers the expiry sweep
+    storage.add_captured_segment(
+        session_id=session_id, start_ms=2000, end_ms=3000, pcm16le=b"\x03" * 320
+    )
+    segments = {segment.id: segment for segment in storage.session_segments(session_id)}
+    assert segments[old_segment].pending_pcm is None, (
+        "pending PCM older than 24h must be expired rather than kept forever"
+    )
+    assert segments[old_segment].state == SegmentState.ASR_FAILED, (
+        "expired segments must reach a terminal state; a PCM-less CAPTURED segment jams the ASR queue"
+    )
+    assert segments[old_segment].error_code == "pcm_expired"
+    assert segments[fresh_segment].pending_pcm is not None, (
+        "fresh pending PCM must survive the expiry sweep"
+    )
+    conn = sqlite3.connect(tmp_path / "history.sqlite3")
+    rows = conn.execute(
+        "SELECT type, safe_detail FROM events WHERE type='pcm_expired'"
+    ).fetchall()
+    conn.close()
+    assert len(rows) == 1, "expiry must be recorded as an explicit durable event"
+    assert "24h" in rows[0][1]
+    storage.close()

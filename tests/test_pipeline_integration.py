@@ -757,3 +757,42 @@ def test_translation_client_reset_discards_cached_credentials_and_endpoint(tmp_p
     assert len(translators) == 2
     pipeline.stop(close_session=False)
     storage.close()
+
+
+def test_pcmless_captured_zombie_does_not_block_or_spin_asr_queue(tmp_path):
+    """A CAPTURED segment whose PCM expired must become terminal, not jam the queue."""
+    import sqlite3
+
+    translator = FakeTranslator()
+    storage, recognizer, pipeline = make_pipeline(tmp_path, translator)
+    session_id = pipeline.create_session("zombie queue")
+
+    zombie_id, _ = storage.add_captured_segment(
+        session_id=session_id, start_ms=0, end_ms=500, pcm16le=b"\x01" * 320
+    )
+    conn = sqlite3.connect(tmp_path / "history.sqlite3")
+    conn.execute("UPDATE segments SET pending_pcm=NULL WHERE id=?", (zombie_id,))
+    conn.commit()
+    conn.close()
+
+    pipeline.start_capture()
+    wait_for(
+        lambda: any(
+            segment.state == SegmentState.COMPLETE for segment in storage.session_segments(session_id)
+        ),
+        timeout=5,
+        message="live segment never completed: expired-PCM zombie jams the ASR queue",
+    )
+    segments = {segment.id: segment for segment in storage.session_segments(session_id)}
+    zombie = segments[zombie_id]
+    terminal_states = {
+        SegmentState.ASR_FAILED,
+        SegmentState.NO_SPEECH,
+        SegmentState.MT_FAILED,
+        SegmentState.COMPLETE,
+    }
+    assert zombie.state in terminal_states, (
+        f"zombie must reach a terminal state instead of spinning in CAPTURED, got {zombie.state}"
+    )
+    pipeline.stop(close_session=False)
+    storage.close()

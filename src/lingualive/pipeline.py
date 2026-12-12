@@ -397,7 +397,15 @@ class Pipeline:
                 time.sleep(0.08)
                 continue
             session = self.storage.get_session(job.session_id)
-            if session is None or job.pending_pcm is None:
+            if session is None:
+                continue
+            if job.pending_pcm is None:
+                self.storage.complete_asr_terminal(
+                    segment_id=job.id,
+                    state=SegmentState.ASR_FAILED,
+                    model_revision="none",
+                    error_code="pcm_expired",
+                )
                 continue
             try:
                 recognizer_mode = session.source_mode

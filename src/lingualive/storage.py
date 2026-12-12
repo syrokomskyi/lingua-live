@@ -295,7 +295,10 @@ class Storage:
             (cutoff,),
         ).fetchall()
         for row in rows:
-            conn.execute("UPDATE segments SET pending_pcm=NULL WHERE id=?", (row["id"],))
+            conn.execute(
+                "UPDATE segments SET pending_pcm=NULL, state='ASR_FAILED', error_code='pcm_expired' WHERE id=?",
+                (row["id"],),
+            )
             conn.execute(
                 "INSERT INTO events(id,session_id,type,created_at,safe_detail) VALUES(?,?,?,?,?)",
                 (
