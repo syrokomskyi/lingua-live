@@ -298,9 +298,9 @@ def test_pending_pcm_expires_after_24h_cap_and_is_evented(tmp_path):
         session_id=session_id, start_ms=1000, end_ms=2000, pcm16le=b"\x02" * 320
     )
     backdated = (
-        (datetime.now(UTC) - timedelta(hours=25)).isoformat(timespec="milliseconds").replace(
-            "+00:00", "Z"
-        )
+        (datetime.now(UTC) - timedelta(hours=25))
+        .isoformat(timespec="milliseconds")
+        .replace("+00:00", "Z")
     )
     conn = sqlite3.connect(tmp_path / "history.sqlite3")
     conn.execute("UPDATE segments SET created_at=? WHERE id=?", (backdated, old_segment))
@@ -323,9 +323,7 @@ def test_pending_pcm_expires_after_24h_cap_and_is_evented(tmp_path):
         "fresh pending PCM must survive the expiry sweep"
     )
     conn = sqlite3.connect(tmp_path / "history.sqlite3")
-    rows = conn.execute(
-        "SELECT type, safe_detail FROM events WHERE type='pcm_expired'"
-    ).fetchall()
+    rows = conn.execute("SELECT type, safe_detail FROM events WHERE type='pcm_expired'").fetchall()
     conn.close()
     assert len(rows) == 1, "expiry must be recorded as an explicit durable event"
     assert "24h" in rows[0][1]
