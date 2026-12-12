@@ -80,7 +80,7 @@ class OnboardingDialog(QDialog):
         self.font_spin.setRange(14, 72)
         self.font_spin.setValue(int(config.overlay.get("font_size", 28)))
         self.opacity_spin = QDoubleSpinBox()
-        self.opacity_spin.setRange(0.25, 1.0)
+        self.opacity_spin.setRange(0.0, 1.0)
         self.opacity_spin.setSingleStep(0.05)
         self.opacity_spin.setValue(float(config.overlay.get("opacity", 0.82)))
         self.monitor_spin = QSpinBox()

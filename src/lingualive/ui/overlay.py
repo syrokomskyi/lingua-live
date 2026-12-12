@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections import deque
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QColor, QGuiApplication, QPalette
+from PySide6.QtGui import QColor, QGuiApplication, QPainter
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QWidget
 
 PLACEMENTS = ("bottom", "top")
@@ -71,14 +71,15 @@ class OverlayWindow(QWidget):
         self._relayout_rows()
 
     def _apply_style(self) -> None:
-        alpha = max(0.25, min(1.0, self.opacity))
-        color = QColor(0, 0, 0, int(220 * alpha))
-        palette = self.palette()
-        palette.setColor(QPalette.ColorRole.Window, color)
-        self.setAutoFillBackground(
-            not self.testAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
-        )
-        self.setPalette(palette)
+        self.update()
+
+    def paintEvent(self, event) -> None:
+        alpha = max(0.0, min(1.0, self.opacity))
+        if alpha > 0.0:
+            painter = QPainter(self)
+            painter.fillRect(self.rect(), QColor(0, 0, 0, int(220 * alpha)))
+            painter.end()
+        super().paintEvent(event)
 
     def _font_stylesheet(self) -> str:
         return (
