@@ -36,3 +36,8 @@ config.json
 # Large generated local measurement artifacts
 fixtures/generated/*-10min.wav
 fixtures/generated/*-10min.annotations.json
+
+# soak runtime artifacts (report/telemetry JSONs stay tracked as evidence)
+benchmarks/soak-*/data/
+benchmarks/soak-*/stdout.log
+benchmarks/soak-*/stderr.log
