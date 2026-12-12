@@ -49,11 +49,13 @@ def test_overlay_feed_accumulates_and_trims_oldest():
     for index in range(200):
         overlay.show_phrase(source=f"line {index}", target=f"zeile {index}")
     rows = overlay.rows_text()
-    assert len(rows) < 200
+    assert 1 < len(rows) < 200
     assert rows[-1] == "zeile 199"
-    heights = [overlay._row_height(p) for p in overlay._phrases]
-    total = sum(heights) + 6 * max(0, len(heights) - 1)
-    assert total <= overlay._inner_height() or len(rows) == 1
+    last = overlay._row_widgets[-1]
+    assert last.geometry().bottom() <= overlay.height() - 10
+    assert last.geometry().bottom() >= overlay.height() - 100
+    first = overlay._row_widgets[0]
+    assert first.geometry().top() >= 0
 
 
 def test_overlay_geometry_half_screen_full_width_and_placement_cycle():

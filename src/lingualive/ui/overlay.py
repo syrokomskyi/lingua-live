@@ -6,11 +6,13 @@ from collections import deque
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor, QGuiApplication, QPalette
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QHBoxLayout, QLabel, QWidget
 
 PLACEMENTS = ("bottom", "top")
 COLUMN_SPACING = 24
 ROW_SPACING = 6
+MARGIN_X = 16
+MARGIN_Y = 10
 
 
 class OverlayWindow(QWidget):
@@ -35,10 +37,10 @@ class OverlayWindow(QWidget):
         self._font_size = int(config_overlay.get("font_size", 28))
         self._phrases: deque[dict] = deque()
         self._row_widgets: deque[QWidget] = deque()
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(16, 10, 16, 10)
-        layout.setSpacing(ROW_SPACING)
-        layout.addStretch(1)
+        self._probe = QLabel(self)
+        self._probe.hide()
+        self._apply_probe_font()
+        self._probe.ensurePolished()
         self._apply_style()
         self._fit_to_screen()
 
@@ -55,6 +57,7 @@ class OverlayWindow(QWidget):
         self.resize(geo.width(), height)
         y = geo.y() if self.placement == "top" else geo.y() + geo.height() - height
         self.move(geo.x(), y)
+        self._relayout_rows()
 
     def _apply_style(self) -> None:
         alpha = max(0.25, min(1.0, self.opacity))
@@ -66,48 +69,28 @@ class OverlayWindow(QWidget):
         )
         self.setPalette(palette)
 
+    def _font_stylesheet(self) -> str:
+        return (
+            f"color: white; font-size: {self._font_size}px; font-weight: 600;"
+            "background: transparent; padding: 2px;"
+        )
+
+    def _apply_probe_font(self) -> None:
+        self._probe.setStyleSheet(self._font_stylesheet())
+        self._probe.setWordWrap(True)
+
     def _make_label(self, text: str) -> QLabel:
         label = QLabel(text)
         label.setWordWrap(True)
         label.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
-        label.setStyleSheet(
-            f"color: white; font-size: {self._font_size}px; font-weight: 600;"
-            "background: transparent; padding: 2px;"
-        )
+        label.setStyleSheet(self._font_stylesheet())
         return label
 
     def _inner_width(self) -> int:
-        margins = self.layout().contentsMargins()
-        return max(50, self.width() - margins.left() - margins.right())
+        return max(50, self.width() - 2 * MARGIN_X)
 
     def _inner_height(self) -> int:
-        margins = self.layout().contentsMargins()
-        return max(50, self.height() - margins.top() - margins.bottom())
-
-    def _column_width(self) -> int:
-        return max(50, (self._inner_width() - COLUMN_SPACING) // 2)
-
-    def _row_height(self, phrase: dict) -> int:
-        target = self._display_target(phrase)
-        source = (phrase.get("source") or "").strip()
-        if self.mode == "bilingual":
-            probe = self._make_label("x")
-            width = self._column_width() - 4
-            height = 0
-            if target:
-                probe.setText(target)
-                height = max(height, probe.heightForWidth(width))
-            if source:
-                probe.setText(source)
-                height = max(height, probe.heightForWidth(width))
-            probe.deleteLater()
-            return height + 4
-        probe = self._make_label("x")
-        text = target if self.mode == "target" else source
-        probe.setText(text or "x")
-        height = probe.heightForWidth(self._inner_width() - 4) + 4
-        probe.deleteLater()
-        return height
+        return max(50, self.height() - 2 * MARGIN_Y)
 
     def _display_target(self, phrase: dict) -> str:
         target = (phrase.get("target") or "").strip()
@@ -115,10 +98,27 @@ class OverlayWindow(QWidget):
             return f"⌛ {target}"
         return target
 
+    def _measure(self, text: str, width: int) -> int:
+        if not text:
+            return 0
+        self._probe.setText(text)
+        return self._probe.heightForWidth(width) + 4
+
+    def _row_height(self, phrase: dict) -> int:
+        target = self._display_target(phrase)
+        source = (phrase.get("source") or "").strip()
+        if self.mode == "bilingual":
+            width = max(50, (self._inner_width() - COLUMN_SPACING) // 2) - 4
+            height = max(self._measure(target, width), self._measure(source, width))
+        else:
+            text = target if self.mode == "target" else source
+            height = self._measure(text, self._inner_width() - 4)
+        return max(height, 8)
+
     def _build_row(self, phrase: dict) -> QWidget:
         target = self._display_target(phrase)
         source = (phrase.get("source") or "").strip()
-        row = QWidget()
+        row = QWidget(self)
         row_layout = QHBoxLayout(row)
         row_layout.setContentsMargins(0, 0, 0, 0)
         if self.mode == "bilingual":
@@ -131,33 +131,43 @@ class OverlayWindow(QWidget):
             row_layout.addWidget(self._make_label(text), 1)
         return row
 
+    def _relayout_rows(self) -> None:
+        heights = [self._row_height(p) for p in self._phrases]
+        capacity = self._inner_height()
+        total = 0
+        keep = 0
+        for height in reversed(heights):
+            cost = height + (ROW_SPACING if total else 0)
+            if total + cost > capacity and keep > 0:
+                break
+            total += cost
+            keep += 1
+        while len(self._row_widgets) > max(1, keep) and len(self._row_widgets) > 1:
+            self._phrases.popleft()
+            widget = self._row_widgets.popleft()
+            widget.hide()
+            widget.deleteLater()
+        y = MARGIN_Y + self._inner_height()
+        pairs = zip(reversed(self._row_widgets), reversed(self._phrases), strict=False)
+        for widget, phrase in pairs:
+            height = self._row_height(phrase)
+            y -= height
+            widget.setGeometry(MARGIN_X, y, self._inner_width(), height)
+            y -= ROW_SPACING
+
     def _rebuild_rows(self) -> None:
         while self._row_widgets:
             widget = self._row_widgets.popleft()
-            self.layout().removeWidget(widget)
+            widget.hide()
             widget.deleteLater()
         for phrase in self._phrases:
             self._append_row_widget(phrase)
-        self._trim_overflow()
+        self._relayout_rows()
 
     def _append_row_widget(self, phrase: dict) -> None:
         row = self._build_row(phrase)
-        layout = self.layout()
-        layout.insertWidget(layout.count() - 1, row)
+        row.show()
         self._row_widgets.append(row)
-
-    def _trim_overflow(self) -> None:
-        if not self._row_widgets:
-            return
-        capacity = self._inner_height()
-        heights = [self._row_height(p) for p in self._phrases]
-        total = sum(heights) + ROW_SPACING * max(0, len(heights) - 1)
-        while self._row_widgets and total > capacity and len(self._row_widgets) > 1:
-            self._phrases.popleft()
-            widget = self._row_widgets.popleft()
-            self.layout().removeWidget(widget)
-            widget.deleteLater()
-            total -= heights.pop(0) + ROW_SPACING
 
     def apply_display_config(self, config_overlay: dict) -> None:
         self.mode = str(config_overlay.get("mode", self.mode))
@@ -172,6 +182,8 @@ class OverlayWindow(QWidget):
         placement = str(config_overlay.get("placement", self.placement))
         if placement in PLACEMENTS:
             self.placement = placement
+        self._apply_probe_font()
+        self._probe.ensurePolished()
         self._apply_style()
         self._fit_to_screen()
         self._rebuild_rows()
@@ -202,7 +214,7 @@ class OverlayWindow(QWidget):
             return
         self._phrases.append(phrase)
         self._append_row_widget(phrase)
-        self._trim_overflow()
+        self._relayout_rows()
         if not self.isVisible():
             self.show()
 
