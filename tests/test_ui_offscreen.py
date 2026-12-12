@@ -185,3 +185,17 @@ def test_wasapi_factory_reads_live_audio_device_selection():
     holder["config"] = updated
     source = factory()
     assert source.device_index == 3
+
+
+def test_overlay_height_grows_to_fit_large_font():
+    qapp()
+    overlay = OverlayWindow(
+        {"mode": "target", "x": 0, "y": 0, "width": 300, "height": 100, "font_size": 20}
+    )
+    overlay.resize(300, 100)
+    overlay.apply_display_config({"mode": "target", "font_size": 48, "height": 100})
+    overlay.show_phrase(
+        source="hello",
+        target="ein ziemlich langer deutscher satz der umbrochen werden muss",
+    )
+    assert overlay.height() > 100

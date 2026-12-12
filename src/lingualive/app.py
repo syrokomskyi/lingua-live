@@ -514,22 +514,17 @@ def run_gui(*, data_dir: Path, model_root: Path) -> int:
             old_target = resources.config.target_lang
             storage_region_before = resources.config.azure_region
             endpoint_before = resources.config.endpoint
+            monitor_before = int(resources.config.overlay.get("monitor", 0))
             dialog = SettingsDialog(resources.config, resources.credentials, storage)
             if dialog.exec() == SettingsDialog.DialogCode.Accepted:
                 resources.config = dialog.config
                 config_store.save(resources.config)
                 pipeline.config = resources.config
                 pipeline.reset_translation_client()
-                overlay.set_mode(str(resources.config.overlay.get("mode", "target")))
-                overlay.opacity = float(resources.config.overlay.get("opacity", overlay.opacity))
-                overlay.hide_after_seconds = int(
-                    resources.config.overlay.get("hide_after_seconds", overlay.hide_after_seconds)
-                )
-                overlay.label.setStyleSheet(
-                    f"color: white; font-size: {int(resources.config.overlay.get('font_size', 28))}px; font-weight: 600;"
-                    "background: transparent; padding: 8px;"
-                )
-                overlay.move_to_monitor(int(resources.config.overlay.get("monitor", 0)))
+                overlay.apply_display_config(resources.config.overlay)
+                monitor_after = int(resources.config.overlay.get("monitor", 0))
+                if monitor_after != monitor_before:
+                    overlay.move_to_monitor(monitor_after)
                 self.hotkeys.unregister_all()
                 self._register_hotkeys()
                 if (
