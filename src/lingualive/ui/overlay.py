@@ -13,6 +13,7 @@ COLUMN_SPACING = 24
 ROW_SPACING = 6
 MARGIN_X = 16
 MARGIN_Y = 10
+MARGIN_BOTTOM_EXTRA = 18
 
 
 class OverlayWindow(QWidget):
@@ -90,7 +91,7 @@ class OverlayWindow(QWidget):
         return max(50, self.width() - 2 * MARGIN_X)
 
     def _inner_height(self) -> int:
-        return max(50, self.height() - 2 * MARGIN_Y)
+        return max(50, self.height() - 2 * MARGIN_Y - MARGIN_BOTTOM_EXTRA)
 
     def _display_target(self, phrase: dict) -> str:
         target = (phrase.get("target") or "").strip()
@@ -147,7 +148,7 @@ class OverlayWindow(QWidget):
             widget = self._row_widgets.popleft()
             widget.hide()
             widget.deleteLater()
-        y = MARGIN_Y + self._inner_height()
+        y = self.height() - MARGIN_Y - MARGIN_BOTTOM_EXTRA
         pairs = zip(reversed(self._row_widgets), reversed(self._phrases), strict=False)
         for widget, phrase in pairs:
             height = self._row_height(phrase)
