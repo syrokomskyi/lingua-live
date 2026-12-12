@@ -1,5 +1,6 @@
 # LinguaLive
 
+[![windows-ci](https://github.com/syrokomskyi/lingua-live/actions/workflows/ci.yml/badge.svg)](https://github.com/syrokomskyi/lingua-live/actions/workflows/ci.yml)
 LinguaLive — компактное Windows-приложение для живого перевода субтитров. Оно захватывает звук, который уже воспроизводится через аудиовыход Windows, локально распознаёт речь на CPU и переводит только распознанный текст через собственный ресурс Microsoft Azure Translator пользователя.
 
 Проект намеренно ограничен: нет микрофона, серверной инфраструктуры, аккаунтов, телеметрии, локальной модели перевода и платформы плагинов.
