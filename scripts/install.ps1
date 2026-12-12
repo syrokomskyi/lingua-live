@@ -46,12 +46,19 @@ if (-not $NoShortcut) {
   )
   foreach ($linkPath in $targets) {
     New-Item -ItemType Directory -Force -Path (Split-Path -Parent $linkPath) | Out-Null
-    $shortcut = $shell.CreateShortcut($linkPath)
+    # WScript.Shell.Save() converts the destination path through the system ANSI
+    # codepage, so saving directly into a folder whose name the codepage cannot
+    # represent (e.g. a Cyrillic OneDrive-redirected Desktop) fails with
+    # FileNotFoundException. Save into an ASCII temp path first, then move the
+    # finished .lnk — its content does not depend on where the file itself sits.
+    $tempLink = Join-Path $env:TEMP ('LinguaLive-' + [Guid]::NewGuid().ToString('N') + '.lnk')
+    $shortcut = $shell.CreateShortcut($tempLink)
     $shortcut.TargetPath = $PythonW
     $shortcut.Arguments = '-m lingualive'
     $shortcut.WorkingDirectory = $RepoRoot
     $shortcut.Description = 'LinguaLive local live translation'
     $shortcut.Save()
+    Move-Item -LiteralPath $tempLink -Destination $linkPath -Force
   }
   Write-Host "Shortcuts created without console window."
 }
