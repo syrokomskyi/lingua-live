@@ -26,7 +26,6 @@
   "onboarding.target": "Subtitle language",
   "onboarding.test": "Test with fixed demo sentence (uses quota)",
   "onboarding.title": "LinguaLive first setup",
-  "overlay.original": "[original]",
   "settings.note": "Changing target language applies to the next new session. Cloud consent can be revoked here at any time.",
   "settings.title": "Settings",
   "status.archive": "Archive",

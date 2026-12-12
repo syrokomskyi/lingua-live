@@ -124,15 +124,16 @@ def test_settings_dialog_title_and_note_are_localized(tmp_path):
     dialog.storage.close()
 
 
-def test_overlay_bilingual_original_prefix_is_localized():
+def test_overlay_bilingual_separates_lines_with_blank_gap_without_label():
     qapp()
     overlay = OverlayWindow(
         {"mode": "bilingual", "x": 0, "y": 0, "width": 300, "height": 100}, locale="de"
     )
     overlay.show_phrase(source="hello", target="hallo")
     text = overlay.label.text()
-    assert "[Original]" in text, f"German UI must use the localized prefix: {text!r}"
-    assert "[original]" not in text
+    assert text == "hallo\n\nhello"
+    overlay.show_phrase(source="hello", target=None)
+    assert overlay.label.text() == "hello"
 
 
 def test_translation_factory_reads_live_config_after_settings_replacement():
