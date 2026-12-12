@@ -1,0 +1,189 @@
+{
+  "schema": "lingualive/tiny-quality-spike@1",
+  "generated_at": "2026-12-12T12:54:29Z",
+  "method_note": "WER/CER against cyclic TTS ground truth; white noise added at fixed SNR; screening only",
+  "quality": {
+    "de": {
+      "clean": {
+        "base": {
+          "wer": 0.1548,
+          "cer": 0.1629,
+          "ref_words": 84,
+          "hyp_words": 91,
+          "hypothesis_excerpt": "Wir werden einen Weg finden. Öffne die Tür nicht. Ich habe genau 42 Passagiere gezählt. Nein, das habe ich nicht gemeint"
+        },
+        "tiny": {
+          "wer": 0.4286,
+          "cer": 0.4124,
+          "ref_words": 84,
+          "hyp_words": 111,
+          "hypothesis_excerpt": "Wir werden einen Weg finden. Öffne die Tür nicht. Ich habe genau 42 Passaschiere gezählt. Nein, das habe ich nicht gemei"
+        }
+      },
+      "noise20db": {
+        "base": {
+          "wer": 0.0714,
+          "cer": 0.1113,
+          "ref_words": 84,
+          "hyp_words": 84,
+          "hypothesis_excerpt": "Wir werden einen Weg finden. Öffne die Tür nicht. Ich habe genau 42 Passagiere gezählt. Nein, das habe ich nicht gemeint"
+        },
+        "tiny": {
+          "wer": 0.2143,
+          "cer": 0.2309,
+          "ref_words": 84,
+          "hyp_words": 96,
+          "hypothesis_excerpt": "Wir werden einen Weg finden, öffne die Tür nicht. Ich habe genau 42 Passaschiere gezählt. Nein, das habe ich nicht gemei"
+        }
+      },
+      "noise10db": {
+        "base": {
+          "wer": 0.4405,
+          "cer": 0.4041,
+          "ref_words": 84,
+          "hyp_words": 63,
+          "hypothesis_excerpt": "Wir werden einen Weg finden. Öffne die Tür nicht. Ich habe genau 42 Passerschiere gezählt. Nein, das habe ich nicht geme"
+        },
+        "tiny": {
+          "wer": 0.2857,
+          "cer": 0.1546,
+          "ref_words": 84,
+          "hyp_words": 87,
+          "hypothesis_excerpt": "Wir werden einen Weg finden. Öffne die Tür nicht. Ich habe genau 2 und 40 AstraZirer gezählt. Nein, das habe ich nicht g"
+        }
+      }
+    },
+    "en": {
+      "clean": {
+        "base": {
+          "wer": 0.0351,
+          "cer": 0.0306,
+          "ref_words": 114,
+          "hyp_words": 112,
+          "hypothesis_excerpt": "We will find a way. Do not open the door. I counted exactly 42 passengers. No, that is not what I meant. The train leave"
+        },
+        "tiny": {
+          "wer": 0.1491,
+          "cer": 0.1545,
+          "ref_words": 114,
+          "hyp_words": 101,
+          "hypothesis_excerpt": "We will find a way. Do not open the door. I counted exactly 42 passengers. No, that is not what I meant. The train leave"
+        }
+      },
+      "noise20db": {
+        "base": {
+          "wer": 0.0877,
+          "cer": 0.0866,
+          "ref_words": 114,
+          "hyp_words": 118,
+          "hypothesis_excerpt": "We will find a way. Do not open the door. I counted exactly 42 passengers. No, that is not what I meant. The train leave"
+        },
+        "tiny": {
+          "wer": 0.0702,
+          "cer": 0.0407,
+          "ref_words": 114,
+          "hyp_words": 114,
+          "hypothesis_excerpt": "We will find a way. Do not open the door. I counted exactly 42 passengers. No, that is not what I meant. The train leave"
+        }
+      },
+      "noise10db": {
+        "base": {
+          "wer": 0.0351,
+          "cer": 0.0306,
+          "ref_words": 114,
+          "hyp_words": 112,
+          "hypothesis_excerpt": "We will find a way. Do not open the door. I counted exactly 42 passengers. No, that is not what I meant. The train leave"
+        },
+        "tiny": {
+          "wer": 0.1404,
+          "cer": 0.0917,
+          "ref_words": 114,
+          "hyp_words": 116,
+          "hypothesis_excerpt": "We will find the way. Do not open the door. I tell you exactly 42 passengers. No, that is not what I meant. The train le"
+        }
+      }
+    },
+    "ru": {
+      "clean": {
+        "base": {
+          "wer": 0.2754,
+          "cer": 0.1823,
+          "ref_words": 69,
+          "hyp_words": 67,
+          "hypothesis_excerpt": "Мы найдем выход. Не открывай дверь. Я сосчитал ровно 42 пассажира. Нет, я имел в виду другое. Поистат проявляется через "
+        },
+        "tiny": {
+          "wer": 0.4348,
+          "cer": 0.1823,
+          "ref_words": 69,
+          "hyp_words": 69,
+          "hypothesis_excerpt": "Мы найдем выход. Нет, крыва и дверь. Я сащитал ровно 42 посажира. Нет, я имел в виду другой. Поист отправляется через пя"
+        }
+      },
+      "noise20db": {
+        "base": {
+          "wer": 0.4783,
+          "cer": 0.3418,
+          "ref_words": 69,
+          "hyp_words": 54,
+          "hypothesis_excerpt": "Мы найдем выход. Не открывай дверь. Я сосчитал ровно 42 пассажира. Нет, я имел в виду другое. Поистат проявляется через "
+        },
+        "tiny": {
+          "wer": 0.3478,
+          "cer": 0.1747,
+          "ref_words": 69,
+          "hyp_words": 66,
+          "hypothesis_excerpt": "Мы найдем выход. Не открывай дверь. Я сащитал ровно 42 посажира. Нет, я имел в виду другой. Поист отправляется через 5 м"
+        }
+      },
+      "noise10db": {
+        "base": {
+          "wer": 0.4058,
+          "cer": 0.2861,
+          "ref_words": 69,
+          "hyp_words": 57,
+          "hypothesis_excerpt": "Мы найдем выход. Не открывай дверь. Я сосчитал ровно 42 пассажира. Нет, я имел в виду другое. Поистот проявляется через "
+        },
+        "tiny": {
+          "wer": 0.5652,
+          "cer": 0.3671,
+          "ref_words": 69,
+          "hyp_words": 70,
+          "hypothesis_excerpt": "Мы найдем выход, не открывай дверь. Я сащитал ровно 42 посажира. Нет, я имел в виду в другой. Поист отправляется через 5"
+        }
+      }
+    }
+  },
+  "hallucination": {
+    "silence10s": {
+      "base": {
+        "fabricated_words": 0,
+        "text": ""
+      },
+      "tiny": {
+        "fabricated_words": 149,
+        "text": "Mae'n i'n i'n i'n i'n i'n i'n i'n i'n i'n i'n i'n i'n i'n i'n i'n i'n i'n i'n i'n i'n i'n i'n i'n i'n i'n i'n i'n i'n i'"
+      }
+    },
+    "noise10s_moderate": {
+      "base": {
+        "fabricated_words": 0,
+        "text": ""
+      },
+      "tiny": {
+        "fabricated_words": 0,
+        "text": ""
+      }
+    },
+    "noise10s_low": {
+      "base": {
+        "fabricated_words": 0,
+        "text": ""
+      },
+      "tiny": {
+        "fabricated_words": 0,
+        "text": ""
+      }
+    }
+  }
+}

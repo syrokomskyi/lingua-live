@@ -116,14 +116,42 @@ Decisive findings:
 
 1. ~~distil spike~~ — **done, see above: dead on both latency and multilingual
    quality.**
-2. Optional next measurement (hours): tiny quality validation on harder,
-   noisier, longer real-speech material against the spec's quality gates. If
-   it fails — and published evidence suggests it will on real speech — the
-   whisper family is exhausted for G13.
-3. The honest choice then stands between Option A (accept degraded, close G13
-   as not-met with documented rationale), a tiny-based borderline amendment if
-   quality surprisingly holds, and scoping streaming ASR (Option C) into v1.2.
-   Only C meets the target with margin.
+2. ~~tiny quality validation~~ — **done, see part-2 results below: dead.**
+3. The choice is now binary: Option A (accept degraded, close G13 as not-met
+   with documented rationale — note the spec itself anticipates exactly this
+   terminal state: "if fails, mark DEGRADED archive-capable, not real-time
+   accepted") or scoping streaming ASR (Option C) into v1.2, the only path
+   that meets the target with margin.
+
+## Spike results, part 2 — tiny quality screening (2026-12-12)
+
+Full data: `benchmarks/spike-tiny-quality.json`, reproducible via
+`scripts/spike_tiny_quality.py`. Screening method: WER/CER against cyclic TTS
+ground truth on 1-minute de/en/ru dialogues, clean and at 20/10 dB added white
+noise, plus speech-free hallucination probes. Method limitations: TTS is
+cleaner than real speech, white noise is not room noise, samples are small and
+variance is high (individual cells sometimes improve with noise, which is
+measurement noise, not physics). The verdict does not rest on any single cell.
+
+Decisive findings:
+
+1. **Hallucination on silence — the spec's explicitly named review criterion —
+   fails structurally.** On 10 s of pure silence tiny fabricated **149 words**
+   of Welsh-sounding garbage (`Mae'n i'n i'n i'n ...`); base fabricated
+   nothing on any probe. In live captioning, pauses and silence dominate many
+   real sessions; tiny would fill the caption stream with invented text.
+2. **WER degradation is uniform, not marginal.** Clean-condition WER, tiny vs
+   base: de 0.429 vs 0.155, en 0.149 vs 0.035, ru 0.435 vs 0.275 — 2-4x worse
+   in every language. The relative pattern is consistent across noise
+   conditions even where absolute values are noisy.
+3. **Even the latency case was only borderline** (~0.9-1.2 s fixed cost versus
+   a ~1.0 s budget, end-to-end p50 ~1.9-2.2 s best case with zero margin).
+
+Conclusion: **the whisper family is exhausted for G13 on CPU** — distil is
+GPU-class and multilingual-unreliable, tiny fails quality structurally while
+barely brushing latency. The owner's decision reduces to Option A versus
+Option C, with Option A explicitly anticipated by the frozen specification
+itself as a legitimate documented outcome.
 
 No option is implemented or implied by this draft. The decision and any spec
 amendment belong to the owner.

@@ -1,0 +1,97 @@
+{
+  "schema": "lingualive/tts-annotations@1",
+  "speech_ends_ms": [
+    1596,
+    4760,
+    9969,
+    14538,
+    18607,
+    22341,
+    25505,
+    30714,
+    35283,
+    39352,
+    43086,
+    46250,
+    51459,
+    56028,
+    60097
+  ],
+  "phrases": [
+    {
+      "index": 0,
+      "start_ms": 0,
+      "reference_speech_end_ms": 1596
+    },
+    {
+      "index": 1,
+      "start_ms": 3613,
+      "reference_speech_end_ms": 4760
+    },
+    {
+      "index": 2,
+      "start_ms": 6776,
+      "reference_speech_end_ms": 9969
+    },
+    {
+      "index": 3,
+      "start_ms": 11994,
+      "reference_speech_end_ms": 14538
+    },
+    {
+      "index": 4,
+      "start_ms": 16562,
+      "reference_speech_end_ms": 18607
+    },
+    {
+      "index": 0,
+      "start_ms": 20745,
+      "reference_speech_end_ms": 22341
+    },
+    {
+      "index": 1,
+      "start_ms": 24358,
+      "reference_speech_end_ms": 25505
+    },
+    {
+      "index": 2,
+      "start_ms": 27521,
+      "reference_speech_end_ms": 30714
+    },
+    {
+      "index": 3,
+      "start_ms": 32739,
+      "reference_speech_end_ms": 35283
+    },
+    {
+      "index": 4,
+      "start_ms": 37307,
+      "reference_speech_end_ms": 39352
+    },
+    {
+      "index": 0,
+      "start_ms": 41490,
+      "reference_speech_end_ms": 43086
+    },
+    {
+      "index": 1,
+      "start_ms": 45103,
+      "reference_speech_end_ms": 46250
+    },
+    {
+      "index": 2,
+      "start_ms": 48266,
+      "reference_speech_end_ms": 51459
+    },
+    {
+      "index": 3,
+      "start_ms": 53484,
+      "reference_speech_end_ms": 56028
+    },
+    {
+      "index": 4,
+      "start_ms": 58052,
+      "reference_speech_end_ms": 60097
+    }
+  ]
+}

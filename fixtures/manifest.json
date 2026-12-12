@@ -48,6 +48,30 @@
       "sha256": "e782279641db585c1545e75a2adb30683166e8104efe47c79ecd6cd3990a9b24",
       "license": "self-generated local Windows TTS fixture; test use only",
       "source": "machine-generated speech-end annotations for local TTS fixture"
+    },
+    {
+      "path": "fixtures/generated/de-dialogue-1min.wav",
+      "sha256": "81d393b6758703b44abe98308d38639ce7df0ed21f8980bdc3c45f2b11c2805e",
+      "license": "self-generated local Windows TTS fixture; test use only",
+      "source": "self-generated annotated Windows TTS measurement fixture"
+    },
+    {
+      "path": "fixtures/generated/de-dialogue-1min.annotations.json",
+      "sha256": "67570d06ac2633e8cc9174391f75c93aaffd04ec16152ed93ee249679bb84869",
+      "license": "self-generated local Windows TTS fixture; test use only",
+      "source": "machine-generated speech-end annotations for local TTS fixture"
+    },
+    {
+      "path": "fixtures/generated/ru-dialogue-1min.wav",
+      "sha256": "b56f3d3bf1f96d5ac62e39c3c0bc768bed11fbb951eba427b321c7eecc961b3b",
+      "license": "self-generated local Windows TTS fixture; test use only",
+      "source": "self-generated annotated Windows TTS measurement fixture"
+    },
+    {
+      "path": "fixtures/generated/ru-dialogue-1min.annotations.json",
+      "sha256": "ad9bb4690eca7790435aa2b797d621955e96caf7ea347987402122caec318340",
+      "license": "self-generated local Windows TTS fixture; test use only",
+      "source": "machine-generated speech-end annotations for local TTS fixture"
     }
   ]
 }
