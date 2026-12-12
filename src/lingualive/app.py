@@ -552,7 +552,7 @@ def run_gui(*, data_dir: Path, model_root: Path) -> int:
 
         def exit_app(self):
             pipeline.pause_capture()
-            pipeline.stop(close_session=True, wait=False)
+            pipeline.stop(close_session=True)
             self.hotkeys.unregister_all()
             app.quit()
 
@@ -566,7 +566,7 @@ def run_gui(*, data_dir: Path, model_root: Path) -> int:
         pipeline.capture_status.value, pipeline.cloud_status.value, pipeline.archive_status
     )
     code = app.exec()
-    pipeline.stop(close_session=True, wait=False)
+    pipeline.stop(close_session=True)
     storage.close()
     lock.unlock()
     return int(code)
