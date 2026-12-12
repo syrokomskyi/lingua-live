@@ -35,6 +35,12 @@ LinguaLive does not include or proxy an API key. Every user must create and cont
 
 CPU-only dependencies are used. CUDA, PyTorch, Transformers, Docker, a local server, and a monolithic frozen executable are intentionally not part of this release.
 
+## Performance expectations
+
+End-to-end caption latency depends almost entirely on CPU compute throughput. Whisper-family ASR processes every speech segment through a fixed 30-second encoder window, so each recognized segment costs a fixed amount of compute regardless of its length — short utterances are not cheaper than long ones.
+
+Measured on a mobile quad-core i7-1165G7 with the Base profile: mean end-to-end latency about 3.3 s (p50 about 3.1 s). That is usable for archive-style viewing and post-hoc transcripts, but it is not real-time on this hardware class. Desktop CPUs with stronger per-core performance reduce the fixed per-segment cost; the Small profile is substantially slower than Base on mobile-class CPUs and is not recommended there. See `docs/acceptance-evidence.md` for the full measurements.
+
 ## Install from source
 
 PowerShell:
