@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import platform
 import sys
+import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -43,6 +44,22 @@ class RuntimeResources:
     model_revision: str
 
 
+def load_recognizer(
+    *, asr_profile: str, cpu_threads: int, model_root: Path
+) -> tuple[FasterWhisperRecognizer, str]:
+    manifest = load_manifest(repo_root() / "models.lock.json")
+    asr_id = f"faster-whisper-{asr_profile}"
+    asr_artifact = manifest[asr_id]
+    asr_dir = require_verified_artifact(asr_artifact, model_root)
+    recognizer = FasterWhisperRecognizer(
+        model_dir=asr_dir,
+        profile=asr_profile,
+        cpu_threads=cpu_threads,
+        revision=asr_artifact.revision,
+    )
+    return recognizer, asr_artifact.revision
+
+
 def load_runtime(
     *,
     data_dir: Path,
@@ -60,14 +77,10 @@ def load_runtime(
     manifest = load_manifest(repo_root() / "models.lock.json")
     vad_artifact = manifest["silero-vad"]
     vad_dir = require_verified_artifact(vad_artifact, model_root)
-    asr_id = f"faster-whisper-{config.asr_profile}"
-    asr_artifact = manifest[asr_id]
-    asr_dir = require_verified_artifact(asr_artifact, model_root)
-    recognizer = FasterWhisperRecognizer(
-        model_dir=asr_dir,
-        profile=config.asr_profile,
+    recognizer, revision = load_recognizer(
+        asr_profile=config.asr_profile,
         cpu_threads=config.cpu_threads,
-        revision=asr_artifact.revision,
+        model_root=model_root,
     )
 
     def vad_factory():
@@ -79,7 +92,7 @@ def load_runtime(
         credentials=credentials or default_credential_store(),
         recognizer=recognizer,
         vad_factory=vad_factory,
-        model_revision=asr_artifact.revision,
+        model_revision=revision,
     )
 
 
@@ -501,10 +514,34 @@ def run_gui(*, data_dir: Path, model_root: Path) -> int:
                     tr(resources.config.locale, "tray.msg.export_failed", error=type(exc).__name__),
                 )
 
+        def begin_recognizer_swap(self):
+            desired = (resources.config.asr_profile, int(resources.config.cpu_threads))
+
+            def work():
+                try:
+                    recognizer, revision = load_recognizer(
+                        asr_profile=desired[0],
+                        cpu_threads=desired[1],
+                        model_root=model_root,
+                    )
+                except Exception as exc:
+                    logger.warning("asr swap failed safe_code=%s", type(exc).__name__)
+                    return
+                current = (resources.config.asr_profile, int(resources.config.cpu_threads))
+                if current != desired:
+                    return
+                pipeline.recognizer = recognizer
+                resources.recognizer = recognizer
+                resources.model_revision = revision
+                logger.info("asr recognizer swapped profile=%s", desired[0])
+
+            threading.Thread(target=work, daemon=True, name="asr-recognizer-swap").start()
+
         def settings(self):
             old_target = resources.config.target_lang
             storage_region_before = resources.config.azure_region
             endpoint_before = resources.config.endpoint
+            asr_before = (resources.config.asr_profile, int(resources.config.cpu_threads))
             dialog = SettingsDialog(resources.config, resources.credentials, storage)
             if dialog.exec() == SettingsDialog.DialogCode.Accepted:
                 resources.config = dialog.config
@@ -519,6 +556,8 @@ def run_gui(*, data_dir: Path, model_root: Path) -> int:
                     or resources.config.endpoint != endpoint_before
                 ):
                     storage.set_provider_quota_exhausted(False)
+                if (resources.config.asr_profile, int(resources.config.cpu_threads)) != asr_before:
+                    self.begin_recognizer_swap()
                 if resources.config.target_lang != old_target:
                     self.new_session()
 

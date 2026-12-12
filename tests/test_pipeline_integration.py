@@ -92,7 +92,7 @@ def wait_for(predicate, timeout=5.0, message="condition was not reached"):
     raise AssertionError(message)
 
 
-def make_pipeline(tmp_path: Path, translator: FakeTranslator, recognizer=None):
+def make_pipeline(tmp_path: Path, translator: FakeTranslator, recognizer=None, source=None):
     storage = Storage(tmp_path)
     cfg = AppConfig(
         azure_region="westus",
@@ -112,7 +112,7 @@ def make_pipeline(tmp_path: Path, translator: FakeTranslator, recognizer=None):
         vad_factory=EnergyVad,
         credential_store=credentials,
         translation_client_factory=lambda: translator,
-        audio_source_factory=ScriptedSource,
+        audio_source_factory=source or ScriptedSource,
     )
     return storage, recognizer, pipeline
 
@@ -156,6 +156,30 @@ def test_console_vertical_slice_durable_asr_translation_and_txt(tmp_path):
     assert projection_delay < 1.0, (
         "Automatic TXT projection must be written within one second of durable completion "
         "under normal load; inspect the projection worker scheduling path."
+    )
+    pipeline.stop()
+    storage.close()
+
+
+def test_recognizer_swap_applies_to_subsequent_segments(tmp_path):
+    first = StaticRecognizer(text="before swap", language="en")
+    storage, _, pipeline = make_pipeline(
+        tmp_path, FakeTranslator(), recognizer=first, source=EndlessSource
+    )
+    session_id = pipeline.create_session("swap")
+    pipeline.start_capture()
+    wait_for(
+        lambda: any(
+            segment.source_text == "before swap" for segment in storage.session_segments(session_id)
+        ),
+        message="pre-swap recognition did not complete",
+    )
+    pipeline.recognizer = StaticRecognizer(text="after swap", language="en")
+    wait_for(
+        lambda: any(
+            segment.source_text == "after swap" for segment in storage.session_segments(session_id)
+        ),
+        message="swapped recognizer did not serve subsequent segments",
     )
     pipeline.stop()
     storage.close()
