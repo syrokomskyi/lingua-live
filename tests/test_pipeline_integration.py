@@ -679,6 +679,52 @@ def test_overflow_gap_is_positioned_after_enqueued_audio_not_before(tmp_path, mo
     storage.close()
 
 
+def test_stop_drains_segmentation_queue_and_flushes_in_progress_speech(tmp_path, monkeypatch):
+    """Stopping mid-sentence must not silently discard captured audio.
+
+    The user pressing stop during speech expects the in-progress utterance —
+    including frames already dequeued by the segmenter and frames still waiting
+    in the bounded queue — to be force-flushed into a durable CAPTURED segment,
+    exactly as pause/resume semantics already preserve them.
+    """
+    import threading
+
+    import lingualive.pipeline as pipeline_module
+
+    original_process = pipeline_module.SpeechSegmenter.process
+    release = threading.Event()
+    consumed = [0]
+
+    def gated_process(self, frame):
+        consumed[0] += 1
+        if consumed[0] > 5:
+            release.wait(timeout=10)
+        return original_process(self, frame)
+
+    monkeypatch.setattr(pipeline_module.SpeechSegmenter, "process", gated_process)
+    storage, _recognizer, pipeline = make_pipeline(tmp_path, FakeTranslator())
+    pipeline.audio_source_factory = lambda: ContinuousToneSource(frame_delay=0.002)
+    session_id = pipeline.create_session("stop drain")
+    pipeline.start_capture()
+    # Let the backlog build behind the gated consumer, then release and stop
+    # mid-sentence: the continuous tone never endpointed, so only the final
+    # flush can make this speech durable.
+    time.sleep(1.0)
+    release.set()
+    pipeline.stop(close_session=False, wait=True)
+    segments = storage.session_segments(session_id)
+    assert segments, (
+        "stop with an in-progress utterance and a full backlog discarded all audio "
+        "instead of draining the segmentation queue and flushing the tail"
+    )
+    durations = sum(segment.end_ms - segment.start_ms for segment in segments)
+    assert durations >= 1000, (
+        f"only {durations}ms of speech became durable though capture ran for over a second; "
+        "the shutdown path must flush the in-progress tail, not drop it"
+    )
+    storage.close()
+
+
 def test_pending_pcm_cap_stops_capture_instead_of_silent_loss(tmp_path, monkeypatch):
     import lingualive.storage as storage_module
 
@@ -895,10 +941,19 @@ def test_auto_language_needs_language_segments_are_promoted_after_stabilization(
         lines = [line for line in txt.read_text(encoding="utf-8").splitlines() if line.strip()]
         return len(lines) == 8
 
-    wait_for(
-        transcript_complete,
-        timeout=10,
-        message="promoted segments never reached the automatic transcript",
-    )
+    try:
+        wait_for(
+            transcript_complete,
+            timeout=10,
+            message="promoted segments never reached the automatic transcript",
+        )
+    except AssertionError:
+        events = storage.session_events(session_id)
+        event_summary = [(row["type"], row["safe_detail"]) for row in events]
+        raise AssertionError(
+            "promoted segments never reached the automatic transcript; "
+            f"events={event_summary}; archive_status={pipeline.archive_status}"
+        )
+
     pipeline.stop(close_session=False)
     storage.close()

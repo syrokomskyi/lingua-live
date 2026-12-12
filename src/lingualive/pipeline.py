@@ -273,10 +273,17 @@ class Pipeline:
     def _segment_loop(self) -> None:
         segmenter: SpeechSegmenter | None = None
         segmenter_run = -1
-        while not self._stop_workers.is_set():
+        # Shutdown drain semantics: once the capture thread has ended there is a
+        # finite, bounded number of queued items left, and every one of them is
+        # already-captured audio the user expects to survive pressing stop.
+        # Exit only when stop was requested *and* the queue has been drained,
+        # so the eof final flush always runs for an in-progress utterance.
+        while True:
             try:
                 kind, payload = self._raw_queue.get(timeout=0.1)
             except queue.Empty:
+                if self._stop_workers.is_set():
+                    break
                 continue
             if kind == "start":
                 session_id, run_id = payload  # type: ignore[misc]
