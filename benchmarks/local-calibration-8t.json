@@ -1,0 +1,110 @@
+{
+  "schema": "lingualive/benchmark@1",
+  "generated_at": "2026-12-12T00:24:21Z",
+  "fixture_dir": "C:\\projects\\my\\products\\lingua-live\\fixtures\\generated",
+  "fixtures": [
+    "de-short.wav",
+    "en-short.wav",
+    "ru-short.wav"
+  ],
+  "profiles": {
+    "base": {
+      "revision": "ebe41f70d5b6dfa9166e2c581c45c9c0cfc57b66",
+      "cpu_threads": 8,
+      "runs": [
+        {
+          "fixture": "de-short.wav",
+          "audio_seconds": 4.3984375,
+          "elapsed_seconds": 5.102041099991766,
+          "rtf": 1.1599667154510587,
+          "language": "de",
+          "language_probability": 0.9993454813957214,
+          "status": "ok",
+          "text_chars": 47
+        },
+        {
+          "fixture": "en-short.wav",
+          "audio_seconds": 5.0886875,
+          "elapsed_seconds": 3.7121736999979476,
+          "rtf": 0.7294953168175384,
+          "language": "en",
+          "language_probability": 0.997438907623291,
+          "status": "ok",
+          "text_chars": 67
+        },
+        {
+          "fixture": "ru-short.wav",
+          "audio_seconds": 6.0785,
+          "elapsed_seconds": 3.7348232000076678,
+          "rtf": 0.6144317183528285,
+          "language": "ru",
+          "language_probability": 0.9942998886108398,
+          "status": "ok",
+          "text_chars": 57
+        }
+      ],
+      "warmup_runs": [
+        {
+          "fixture": "de-short.wav",
+          "elapsed_seconds": 4.615210000003572
+        }
+      ],
+      "p50_seconds": 3.7348232000076678,
+      "p95_seconds": 5.102041099991766,
+      "mean_rtf": 0.8346312502071419,
+      "max_rtf": 1.1599667154510587,
+      "rss_delta_bytes": 167325696
+    },
+    "small": {
+      "revision": "536b0662742c02347bc0e980a01041f333bce120",
+      "cpu_threads": 8,
+      "runs": [
+        {
+          "fixture": "de-short.wav",
+          "audio_seconds": 4.3984375,
+          "elapsed_seconds": 13.143489499998395,
+          "rtf": 2.988217861456118,
+          "language": "de",
+          "language_probability": 0.991030216217041,
+          "status": "ok",
+          "text_chars": 47
+        },
+        {
+          "fixture": "en-short.wav",
+          "audio_seconds": 5.0886875,
+          "elapsed_seconds": 12.974455300005502,
+          "rtf": 2.549666353063634,
+          "language": "en",
+          "language_probability": 0.9976438879966736,
+          "status": "ok",
+          "text_chars": 67
+        },
+        {
+          "fixture": "ru-short.wav",
+          "audio_seconds": 6.0785,
+          "elapsed_seconds": 14.201600299988058,
+          "rtf": 2.336365929092384,
+          "language": "ru",
+          "language_probability": 0.9958139061927795,
+          "status": "ok",
+          "text_chars": 57
+        }
+      ],
+      "warmup_runs": [
+        {
+          "fixture": "de-short.wav",
+          "elapsed_seconds": 16.004048700007843
+        }
+      ],
+      "p50_seconds": 13.143489499998395,
+      "p95_seconds": 14.201600299988058,
+      "mean_rtf": 2.624750047870712,
+      "max_rtf": 2.988217861456118,
+      "rss_delta_bytes": 341176320
+    }
+  },
+  "limitations": [
+    "local synthetic/self-generated fixtures are not proof of real film dialogue quality",
+    "ASR-only benchmark excludes Azure network latency by design"
+  ]
+}

@@ -1,0 +1,53 @@
+{
+  "schema": "lingualive/fixtures@1",
+  "files": [
+    {
+      "path": "fixtures/generated/de-short.wav",
+      "sha256": "a88f52403fcd00a94b867dfaacb6da3d62ab29fb6baacba0d351469fa02188e9",
+      "license": "self-generated local Windows TTS fixture; test use only",
+      "source": "generated on this machine with System.Speech"
+    },
+    {
+      "path": "fixtures/generated/en-short.wav",
+      "sha256": "833ce459c92363a9150e17066ea4bcdfcf0e53fbbeb68e12e5a1e99d25a18802",
+      "license": "self-generated local Windows TTS fixture; test use only",
+      "source": "generated on this machine with System.Speech"
+    },
+    {
+      "path": "fixtures/generated/ru-short.wav",
+      "sha256": "4d3b280dbfef35cc8af614e03af7b66bd9ab00b11882413192e698ec65ee7601",
+      "license": "self-generated local Windows TTS fixture; test use only",
+      "source": "generated on this machine with System.Speech"
+    },
+    {
+      "path": "fixtures/generated/tone-440.wav",
+      "sha256": "f837b808e87057441b578f66db519e785918469897154a660f93ffad72ffcd64",
+      "license": "self-generated test tone; test use only",
+      "source": "generated locally by benchmark script"
+    },
+    {
+      "path": "fixtures/generated/en-dialogue-1min.wav",
+      "sha256": "172ac66ebc61696d847332e189ebaf78cba0f7894cf2b0786d972815de694da7",
+      "license": "self-generated local Windows TTS fixture; test use only",
+      "source": "self-generated annotated Windows TTS measurement fixture"
+    },
+    {
+      "path": "fixtures/generated/en-dialogue-1min.annotations.json",
+      "sha256": "9bd35a2613c2b842501499c2278907d0ec112dcccea16b6e1bfe615bd7f29934",
+      "license": "self-generated local Windows TTS fixture; test use only",
+      "source": "machine-generated speech-end annotations for local TTS fixture"
+    },
+    {
+      "path": "fixtures/generated/en-dialogue-10min.wav",
+      "sha256": "5163fe612e6cf2a7c119c98812c2c5287be4f177061fca4b519f5488d08d8df1",
+      "license": "self-generated local Windows TTS fixture; test use only",
+      "source": "self-generated annotated Windows TTS measurement fixture"
+    },
+    {
+      "path": "fixtures/generated/en-dialogue-10min.annotations.json",
+      "sha256": "e782279641db585c1545e75a2adb30683166e8104efe47c79ecd6cd3990a9b24",
+      "license": "self-generated local Windows TTS fixture; test use only",
+      "source": "machine-generated speech-end annotations for local TTS fixture"
+    }
+  ]
+}

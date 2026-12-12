@@ -1,0 +1,37 @@
+name: Bug report
+description: Report a LinguaLive problem with sanitized diagnostics
+title: "[Bug]: "
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Do not include Azure keys, private transcript text, personal audio, screenshots containing private speech, or unsanitized logs.
+  - type: input
+    id: version
+    attributes:
+      label: LinguaLive version or commit
+    validations:
+      required: true
+  - type: textarea
+    id: behavior
+    attributes:
+      label: What happened?
+      description: Describe expected and actual behavior.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Reproduction steps
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Sanitized diagnostics
+      description: Paste output generated with `--diagnostics`; remove anything private before submitting.
+  - type: textarea
+    id: environment
+    attributes:
+      label: Windows version, CPU, Python version, dependency versions

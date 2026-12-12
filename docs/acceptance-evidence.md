@@ -1,0 +1,93 @@
+# LinguaLive v1.1 acceptance evidence
+
+Date: 2026-12-12 UTC. Status: **release candidate implementation; not accepted for real-time release and not approved for publication**.
+
+## Environment
+
+- OS: Windows 11 10.0.26300 x64
+- CPU: 11th Gen Intel Core i7-1165G7 @ 2.80 GHz, 4 physical / 8 logical cores
+- Python: 3.12.10 x64; uv 0.13.14
+- Runtime evidence versions: PySide6 6.9.3, faster-whisper 1.2.1, CTranslate2 4.9.2, ONNX Runtime 1.23.2, httpx 0.28.1, numpy 2.3.5, soxr 1.1.0
+- Model revisions: faster-whisper-base `ebe41f70d5b6dfa9166e2c581c45c9c0cfc57b66`, faster-whisper-small `536b0662742c02347bc0e980a01041f333bce120`, silero-vad `57053ec6ef95ab4704d380e3ff5b98c2f093586c`
+- Verification commands: `pytest -q`; `ruff check src tests scripts`; `ruff format --check src tests scripts`; local scripts in `scripts/`
+
+## Gate summary
+
+| Gate | Status | Evidence and limitations |
+|---|---|---|
+| G01 Install | **BLOCKED** | `scripts/install.ps1`, frozen `uv.lock`, hash-verified model downloader, shortcuts, and reinstall-preserving data layout exist. A clean-machine install/reinstall was not performed. |
+| G02 Onboarding | **BLOCKED** | First-run setup, F0 acknowledgement, consent, fixed demo sentence path, region/endpoint validation, and Windows Credential Manager storage are implemented and offscreen-tested. Human first-launch validation and a real invalid/valid key check were not performed. |
+| G03 Audio | **BLOCKED** | WASAPI loopback implementation refuses microphone fallback and unit/integration tests cover conversion, VAD, gaps, pause/resume, and paced WAV input. VLC/Chromium playback, device switch/unplug, and human endpoint validation were not performed. |
+| G04 Language/quality | **BLOCKED** | Real local Base/Small inference ran on self-generated en/de/ru fixtures with correct detected languages. Human semantic review, uk samples, real film dialogue, WER/CER, hallucination review, and long/short sample matrix are missing. |
+| G05 Overlay | **BLOCKED** | Overlay modes, click-through/edit mode, no-focus flags, position/font/opacity/monitor settings, tray and shortcuts are implemented and offscreen-tested. Real normal/borderless fullscreen and DPI/keyboard-accessibility validation were not performed. |
+| G06 Session | **BLOCKED** | Session generation guards, close/new-session behavior, monotonic timeline and pause gaps are implemented/tested in integration scope. Full launch/hide/pause/stop/exit/old-queue UX validation was not performed. |
+| G07 Persistence | **BLOCKED** | Tests demonstrate atomic durable state transitions, PCM clearing, source-before-HTTP, automatic projection, deletion/locked-file rebuild behavior, and truthful partial status. TXT-within-1s under normal load is not separately benchmarked, so the full gate is not claimed. |
+| G08 Crash | **BLOCKED** | Hard-exit subprocess tests cover kill after CAPTURED, reservation, and COMPLETE without refund/duplication. Kill after RECOGNIZED and HTTP-success-before-commit plus unknown-tail reporting need completion. |
+| G09 Network | **BLOCKED** | Fake-transport tests cover transient failure, retry schedule, no fake output, identity-without-network, rate limit, and provider quota. Real disconnect/reconnect during playback was not performed. |
+| G10 Cost | **BLOCKED** | Automated tests cover rolling 31-day usage, local cap, consent block, uncertain no-refund behavior, clock rollback, provider 403001 stop, 429 Retry-After, and 80% warning event. The full reinstall/key-rotation/session-deletion matrix was not executed. No real quota was burned. |
+| G11 Security | **BLOCKED** | Fixed endpoint allowlist, TLS verification, redirect rejection, payload shape validation, credential-manager smoke, sanitized diagnostics, and `.gitignore` secret/data coverage are implemented. A maintainer-reviewed final secret scan and independent security review remain outstanding. |
+| G12 Export | **BLOCKED** | TXT/SRT/JSON unicode, bilingual content, incomplete warning, correct sequence/time, target filename, atomic projection, and no-key evidence are tested. Complete TXT/MD/SRT/JSON × target/source/bilingual matrix plus concurrent mutation validation is not fully evidenced. |
+| G13 Performance | **FAIL — DEGRADED/archive-capable** | See detailed measurements below. The 10-minute paced Base run completed all 160/160 utterances with no growing backlog, but p50 3.135 s and p95 4.552 s miss the <=2/<=4 s targets; 30/160 (18.75%) exceeded 4 s. Mean ASR RTF on reference speech was 1.399 and weighted RTF 1.291, above the <=0.8 target. |
+| G14 Overload/storage | **BLOCKED** | Bounded queues, explicit gaps, storage caps, fair-scheduler unit evidence, stale-overlay filtering, and DB failure surfaces exist. Artificial slow ASR/HTTP, disk-full, recovery-drain, and RAM-bound stress matrix was not completed. |
+| G15 Soak | **BLOCKED** | No 4-hour paced or real playback soak was run. The 10-minute measurement reached max RSS about 388 MB and max pending depth 2, but this is not soak evidence. |
+| G16 Launch/UX | **BLOCKED** | Console-free shortcuts, one-instance lock, saved configuration, no runtime model download, EN/DE/RU resources, and offscreen UI tests exist. No 20-minute human trial or real launch UX validation was performed. |
+| G17 Open-source | **BLOCKED** | MIT text, EN/RU README, DE quickstart, security/contributing/privacy/uninstall docs, CI, fixture/model manifests, and machine-assisted third-party inventory exist. Owner has not approved copyright holder/name; exact license texts and native-wheel obligations are not human-verified; the name “LinguaLive” has existing public project conflicts; binary redistribution is blocked. |
+| G18 Actual Azure | **BLOCKED** | No real Azure call was made. Requires the user's authorized standalone Translator resource, portal confirmation of F0 SKU/region, explicit consent, and a deliberate live test. Synthetic/fake integration was not substituted for this gate. |
+
+## Performance evidence
+
+### ASR-only calibration
+
+Commands used `python -m lingualive --benchmark fixtures/generated --calibrate` against local generated `de-short.wav`, `en-short.wav`, and `ru-short.wav`; outputs are `benchmarks/local-calibration.json` and `benchmarks/local-calibration-8t.json`.
+
+| Profile | CPU threads | Mean RTF | Max RTF | Notes |
+|---|---:|---:|---:|---|
+| Base | 4 | 0.8337 | 1.2777 | borderline versus <=0.8 even on short files |
+| Base | 8 | 0.8346 | 1.1600 | no useful scaling beyond 4 physical cores |
+| Small | 4 | 2.3761 | 2.8927 | not real-time suitable on this machine |
+| Small | 8 | 2.6248 | 2.9882 | worse; do not select for real-time here |
+
+### Ten-minute paced local pipeline measurement
+
+Command:
+
+```powershell
+.venv\Scripts\python.exe scripts/measure_pipeline.py --input fixtures/generated/en-dialogue-10min.wav --annotations fixtures/generated/en-dialogue-10min.annotations.json --source-lang en --asr-profile base --model-root "$env:LOCALAPPDATA/LinguaLive/models" --output benchmarks/local-latency-en-base-10min.json --timeout-extra 90
+```
+
+Fixture hashes:
+
+- WAV, 26,923,020 bytes, SHA-256 `5163fe612e6cf2a7c119c98812c2c5287be4f177061fca4b519f5488d08d8df1`
+- annotations, 18,408 bytes, SHA-256 `e782279641db585c1545e75a2adb30683166e8104efe47c79ecd6cd3990a9b24`
+
+Results:
+
+- duration 610.498 s; warm-up measured separately: 6.390 s
+- expected semantic utterances: 160; completed: 160; missing: 0
+- end-of-speech latency p50: **3.135 s**; p95: **4.552 s**; mean: 3.307 s; max: 5.333 s
+- over 4 s: **30/160 = 18.75%**
+- max pending depth: 2; last sampled pending depth: 1; max RSS: 388,444,160 bytes
+- mean ASR elapsed: 2.326 s; p50 ASR elapsed: 2.094 s; max ASR elapsed: 4.406 s
+- mean ASR RTF on reference speech: **1.399**; weighted: **1.291**
+
+Measurement limitations:
+
+- Completion uses source==target identity, so no Azure network latency or quota use is included; real end-to-end latency will be worse.
+- It measures committed/displayable pipeline completion in a console harness, not final Qt paint time.
+- The fixture is repetitive synthetic Windows TTS, not film dialogue. It does not prove quality or real playback capture.
+- The measurement harness uses precise paced WAV timing. Earlier measurements inflated latency because plain Windows `sleep()` overshoot accumulated; those results were replaced.
+
+Conclusion: **G13 fails.** The product must be presented as degraded/archive-capable on this hardware, not real-time accepted. Base is the only plausible profile here; Small is substantially slower.
+
+## Repository/test evidence snapshot
+
+At the time of this document the local suite contained 41 automated tests covering audio conversion/VAD, segmentation/flush, durable storage, quota/retry policy, crash recovery, projection/export, UI offscreen behavior, model artifact validation, credential storage, scheduler fairness, and pipeline integration with fake translation. Real-model tests require verified local artifacts and are skipped when unavailable. These tests are necessary evidence but do not prove blocked human/hardware/network gates.
+
+## Publication blockers
+
+1. Owner approval of copyright holder, project name, and publication.
+2. Human verification of exact third-party license texts and native-wheel obligations, especially Qt/LGPL, soxr LGPL, PyAV/FFmpeg native binaries, and MPL-covered components.
+3. Name-conflict decision: public search found existing projects named “LinguaLive”; no trademark clearance is claimed.
+4. Real Azure F0 validation with an authorized key.
+5. Human quality, playback, overlay, install, launch, and soak validation.
+6. G13 performance is currently a failure on the measured i7-1165G7.

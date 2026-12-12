@@ -1,0 +1,127 @@
+{
+  "schema": "lingualive/tts-annotations@1",
+  "speech_ends_ms": [
+    1058,
+    4246,
+    8857,
+    12891,
+    16731,
+    20570,
+    24100,
+    28312,
+    32561,
+    36117,
+    39212,
+    42400,
+    47011,
+    51045,
+    54885,
+    58724,
+    62254,
+    66466,
+    70715,
+    74271
+  ],
+  "phrases": [
+    {
+      "index": 0,
+      "start_ms": 0,
+      "reference_speech_end_ms": 1058
+    },
+    {
+      "index": 1,
+      "start_ms": 3059,
+      "reference_speech_end_ms": 4246
+    },
+    {
+      "index": 2,
+      "start_ms": 6233,
+      "reference_speech_end_ms": 8857
+    },
+    {
+      "index": 3,
+      "start_ms": 10846,
+      "reference_speech_end_ms": 12891
+    },
+    {
+      "index": 4,
+      "start_ms": 14895,
+      "reference_speech_end_ms": 16731
+    },
+    {
+      "index": 5,
+      "start_ms": 18704,
+      "reference_speech_end_ms": 20570
+    },
+    {
+      "index": 6,
+      "start_ms": 22603,
+      "reference_speech_end_ms": 24100
+    },
+    {
+      "index": 7,
+      "start_ms": 26137,
+      "reference_speech_end_ms": 28312
+    },
+    {
+      "index": 8,
+      "start_ms": 30346,
+      "reference_speech_end_ms": 32561
+    },
+    {
+      "index": 9,
+      "start_ms": 34600,
+      "reference_speech_end_ms": 36117
+    },
+    {
+      "index": 0,
+      "start_ms": 38154,
+      "reference_speech_end_ms": 39212
+    },
+    {
+      "index": 1,
+      "start_ms": 41213,
+      "reference_speech_end_ms": 42400
+    },
+    {
+      "index": 2,
+      "start_ms": 44387,
+      "reference_speech_end_ms": 47011
+    },
+    {
+      "index": 3,
+      "start_ms": 49000,
+      "reference_speech_end_ms": 51045
+    },
+    {
+      "index": 4,
+      "start_ms": 53049,
+      "reference_speech_end_ms": 54885
+    },
+    {
+      "index": 5,
+      "start_ms": 56858,
+      "reference_speech_end_ms": 58724
+    },
+    {
+      "index": 6,
+      "start_ms": 60757,
+      "reference_speech_end_ms": 62254
+    },
+    {
+      "index": 7,
+      "start_ms": 64291,
+      "reference_speech_end_ms": 66466
+    },
+    {
+      "index": 8,
+      "start_ms": 68500,
+      "reference_speech_end_ms": 70715
+    },
+    {
+      "index": 9,
+      "start_ms": 72754,
+      "reference_speech_end_ms": 74271
+    }
+  ]
+}
