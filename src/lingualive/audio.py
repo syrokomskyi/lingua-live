@@ -147,32 +147,47 @@ class WasapiLoopbackSource:
         return rate, channels, frames_per_buffer
 
     def frames(self) -> Iterator[AudioFrame]:
+        # PortAudio stream operations are confined to this thread. Closing a
+        # stream from another thread while it is blocked inside read() is
+        # undefined behavior in PortAudio and kills the process instantly and
+        # silently on Windows (reproduced empirically). Instead of a deep
+        # blocking read, poll get_read_available so the loop notices the close
+        # flag within milliseconds, and let the generator's finally — running
+        # in this same thread — perform the actual stream close.
         rate, channels, frames_per_buffer = self._open()
         monotonic_ms = 0
         discontinuity = False
-        while not self._closed:
+        try:
+            while not self._closed:
+                if self._stream.get_read_available() < frames_per_buffer:
+                    time.sleep(0.01)
+                    continue
+                try:
+                    raw = self._stream.read(frames_per_buffer, exception_on_overflow=False)
+                except OSError:
+                    discontinuity = True
+                    raise
+                samples = pcm16le_bytes_to_float32(raw)
+                mono = mix_interleaved_to_mono(samples, channels)
+                duration_ms = round(len(mono) * 1000 / rate)
+                yield AudioFrame(
+                    samples=mono,
+                    sample_rate=rate,
+                    monotonic_ms=monotonic_ms,
+                    discontinuity=discontinuity,
+                )
+                discontinuity = False
+                monotonic_ms += duration_ms
+        finally:
             try:
-                raw = self._stream.read(frames_per_buffer, exception_on_overflow=False)
-            except OSError:
-                discontinuity = True
-                raise
-            samples = pcm16le_bytes_to_float32(raw)
-            mono = mix_interleaved_to_mono(samples, channels)
-            duration_ms = round(len(mono) * 1000 / rate)
-            yield AudioFrame(
-                samples=mono,
-                sample_rate=rate,
-                monotonic_ms=monotonic_ms,
-                discontinuity=discontinuity,
-            )
-            discontinuity = False
-            monotonic_ms += duration_ms
+                if self._stream is not None:
+                    self._stream.close()
+            finally:
+                if self._pa is not None:
+                    self._pa.terminate()
 
     def close(self) -> None:
+        # Only ever sets the flag: the owning capture thread performs every
+        # PortAudio operation itself (see frames()), typically within one
+        # 10 ms poll cycle. Cross-thread stream teardown crashes the process.
         self._closed = True
-        try:
-            if self._stream is not None:
-                self._stream.close()
-        finally:
-            if self._pa is not None:
-                self._pa.terminate()
