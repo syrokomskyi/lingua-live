@@ -517,6 +517,11 @@ def test_slow_asr_builds_durable_backlog_and_drains_fifo(tmp_path):
         timeout=8,
         message="slow ASR backlog did not drain to completion",
     )
+    wait_for(
+        lambda: len(completion_order) == 3,
+        timeout=4,
+        message="completion events were not all published",
+    )
     assert completion_order == [0, 1, 2]
     pipeline.stop()
     storage.close()
