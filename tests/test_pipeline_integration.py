@@ -114,7 +114,13 @@ def make_pipeline(tmp_path: Path, translator: FakeTranslator, recognizer=None):
 def test_console_vertical_slice_durable_asr_translation_and_txt(tmp_path):
     storage, recognizer, pipeline = make_pipeline(tmp_path, FakeTranslator())
     event_times = {}
-    pipeline.subscribe(lambda kind, payload: event_times.setdefault(kind, dict(payload)))
+    all_events = []
+
+    def record_event(kind, payload):
+        event_times.setdefault(kind, dict(payload))
+        all_events.append((kind, dict(payload)))
+
+    pipeline.subscribe(record_event)
     session_id = pipeline.create_session("integration")
     pipeline.start_capture()
     txt = tmp_path / "sessions" / session_id / "transcript.de.txt"
@@ -132,6 +138,9 @@ def test_console_vertical_slice_durable_asr_translation_and_txt(tmp_path):
     assert recognizer.calls == 1
     assert storage.quota_usage_since("2000-01-01T00:00:00Z") == len("hello world")
     assert "complete" in event_times and "projection" in event_times
+    leaked = "\n".join(str(payload) for _kind, payload in all_events)
+    assert "hello world" not in leaked, "runtime events must not carry transcript text"
+    assert "secret-never-logged" not in leaked, "runtime events must not carry credentials"
     projection_delay = (
         event_times["projection"]["monotonic"] - event_times["complete"]["committed_monotonic"]
     )
@@ -698,5 +707,53 @@ def test_completion_event_carries_capture_clock_for_overlay_stale_filter(tmp_pat
     assert completions[0]["capture_end_ms"] - segment_end > 1000, (
         "overlay staleness must use the live capture clock carried with the completion event"
     )
+    pipeline.stop(close_session=False)
+    storage.close()
+
+
+def test_revoking_cloud_consent_stops_new_http_after_inflight_completes(tmp_path):
+    translator = BlockingTranslator()
+    storage, _recognizer, pipeline = make_pipeline(tmp_path, translator)
+    pipeline.audio_source_factory = TwoBurstSource
+    session_id = pipeline.create_session("consent revocation")
+    pipeline.start_capture()
+    assert translator.started.wait(3), "first translation did not reach the HTTP boundary"
+    pipeline.config.cloud_consent = False
+    translator.release.set()
+    wait_for(
+        lambda: len(storage.session_segments(session_id)) == 2
+        and any(
+            segment.state == SegmentState.COMPLETE
+            for segment in storage.session_segments(session_id)
+        ),
+        timeout=4,
+        message="in-flight translation did not finish after consent revocation",
+    )
+    time.sleep(0.4)
+    assert translator.calls == 1, (
+        "revoking cloud consent must prevent new HTTP requests; the already in-flight request may finish"
+    )
+    states = [segment.state for segment in storage.session_segments(session_id)]
+    assert states.count(SegmentState.RECOGNIZED) == 1
+    pipeline.stop(close_session=False)
+    storage.close()
+
+
+def test_translation_client_reset_discards_cached_credentials_and_endpoint(tmp_path):
+    translators = []
+
+    def factory():
+        translator = FakeTranslator()
+        translators.append(translator)
+        return translator
+
+    storage, _recognizer, pipeline = make_pipeline(tmp_path, FakeTranslator())
+    pipeline.translation_client_factory = factory
+    first = pipeline._client()
+    assert pipeline._client() is first
+    pipeline.reset_translation_client()
+    second = pipeline._client()
+    assert second is not first
+    assert len(translators) == 2
     pipeline.stop(close_session=False)
     storage.close()

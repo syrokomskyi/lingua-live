@@ -609,6 +609,13 @@ class Pipeline:
             return backlog[0]
         return fresh[0] if fresh else None
 
+    def reset_translation_client(self) -> None:
+        client = self._translation_client
+        self._translation_client = None
+        if client is not None:
+            with contextlib.suppress(Exception):
+                client.close()
+
     def _client(self):
         if self.translation_client_factory is None:
             return None

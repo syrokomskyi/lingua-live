@@ -3,11 +3,13 @@ from __future__ import annotations
 import json
 
 import httpx
+import pytest
 
 from lingualive.contracts import TranslationErrorKind, TranslationFailure, TranslationSuccess
 from lingualive.translation import (
     AzureRequestContext,
     AzureTranslatorClient,
+    endpoint_url,
     parse_retry_after,
     retry_delay_seconds,
 )
@@ -42,6 +44,8 @@ def test_valid_azure_response_and_wire_contract():
     assert seen["headers"]["ocp-apim-subscription-key"] == "test-key"
     assert seen["headers"]["ocp-apim-subscription-region"] == "westus"
     assert json.loads(seen["body"]) == [{"Text": "We will find a way."}]
+    assert all(set(item) == {"Text"} for item in json.loads(seen["body"]))
+    assert "test-key" not in seen["url"]
 
 
 def test_invalid_json_mismatched_target_and_empty_text_are_not_success():
@@ -108,3 +112,50 @@ def test_retry_after_and_bounded_schedule():
     assert retry_delay_seconds(5) == 300
     assert retry_delay_seconds(6) is None
     assert retry_delay_seconds(1, retry_after=30) == 30
+
+
+def test_endpoint_allowlist_exact_hosts_and_invalid_endpoint_or_region():
+    assert endpoint_url("global") == "https://api.cognitive.microsofttranslator.com/translate"
+    assert endpoint_url("eu") == "https://api-eur.cognitive.microsofttranslator.com/translate"
+    with pytest.raises(ValueError, match="unsupported Azure endpoint"):
+        endpoint_url("evil.example")
+    with pytest.raises(ValueError, match="endpoint must be global or eu"):
+        AzureTranslatorClient(AzureRequestContext(endpoint="evil", region="westus", key="k"))
+    with pytest.raises(ValueError, match="region is missing or invalid"):
+        AzureTranslatorClient(AzureRequestContext(endpoint="global", region="bad-region!", key="k"))
+
+
+def test_httpx_transport_enforces_tls_verification_and_disables_redirects(monkeypatch):
+    captured = {}
+    real_client = httpx.Client
+
+    def spy_client(*args, **kwargs):
+        captured.update(kwargs)
+        return real_client(*args, **kwargs)
+
+    monkeypatch.setattr(httpx, "Client", spy_client)
+    c = client(lambda request: httpx.Response(200, json=[]))
+    try:
+        assert captured["verify"] is True
+        assert captured["follow_redirects"] is False
+    finally:
+        c.close()
+
+
+def test_error_contracts_never_echo_response_body_content():
+    marker = "azure-response-body-marker-9f27c"
+    scenarios = [
+        httpx.Response(403, json={"error": {"code": "403999", "message": marker}}),
+        httpx.Response(500, text=marker),
+        httpx.Response(200, text=marker),
+        httpx.Response(429, headers={"Retry-After": "1"}, text=marker),
+    ]
+    for response in scenarios:
+        c = client(lambda request, r=response: r)
+        try:
+            result = c.translate(text="hello", source_lang="en", target_lang="de")
+        finally:
+            c.close()
+        assert isinstance(result, TranslationFailure)
+        assert marker not in str(result.safe_code)
+        assert marker not in repr(result)

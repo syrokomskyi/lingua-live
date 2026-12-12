@@ -496,6 +496,7 @@ def run_gui(*, data_dir: Path, model_root: Path) -> int:
                 resources.config = dialog.config
                 config_store.save(resources.config)
                 pipeline.config = resources.config
+                pipeline.reset_translation_client()
                 overlay.set_mode(str(resources.config.overlay.get("mode", "target")))
                 overlay.opacity = float(resources.config.overlay.get("opacity", overlay.opacity))
                 overlay.hide_after_seconds = int(
@@ -537,6 +538,7 @@ def run_gui(*, data_dir: Path, model_root: Path) -> int:
             resources.config.cloud_consent = False
             config_store.save(resources.config)
             pipeline.config = resources.config
+            pipeline.reset_translation_client()
             self.tray.show_message("LinguaLive", "cloud sending stopped")
 
         def exit_app(self):
