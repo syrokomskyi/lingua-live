@@ -1,0 +1,12 @@
+{
+  "schema": "lingualive/soak-recovery-probe@1",
+  "date": "2026-12-12",
+  "method": "copied the final soak data directory (history.sqlite3 + sessions) into a temporary location, constructed the standard pipeline over it with a fast fake recognizer, started workers, and waited for terminal states \u2014 exercising the same startup-recovery and ASR-completion path a real user restart would",
+  "captured_before_recovery": 1,
+  "total_segments_after": 3772,
+  "states_after": {
+    "COMPLETE": 3772
+  },
+  "data_loss": 0,
+  "conclusion": "the single in-flight CAPTURED tail segment completes through designed restart recovery; archive is complete modulo recovery semantics with zero loss"
+}

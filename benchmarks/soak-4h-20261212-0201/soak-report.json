@@ -1,0 +1,130 @@
+{
+  "schema": "lingualive/soak@1",
+  "generated_at": "2026-12-12T06:01:43Z",
+  "input": "fixtures\\generated\\en-dialogue-10min.wav",
+  "looping": true,
+  "source_lang": "en",
+  "target_lang": "en",
+  "profile": "base",
+  "completion_mode": "identity-no-network",
+  "warmup_seconds": 2.9306723999907263,
+  "duration_target_seconds": 14400.0,
+  "duration_actual_seconds": 14400.733999999997,
+  "completed_full_duration": true,
+  "early_stop_reason": null,
+  "completions": 3771,
+  "throughput_per_hour": 942.7019483867978,
+  "terminal_state_counts": {
+    "COMPLETE": 3771,
+    "CAPTURED": 1
+  },
+  "event_counts": {
+    "capture_started": 1,
+    "capture": 2,
+    "captured": 3772,
+    "asr_start": 3771,
+    "asr_end": 3771,
+    "complete": 3771,
+    "projection": 3771
+  },
+  "capture_gaps": 0,
+  "archive_errors": 0,
+  "asr_errors": 0,
+  "rss_start_bytes": 237584384,
+  "rss_end_bytes": 320057344,
+  "rss_max_bytes": 377556992,
+  "rss_first_hour_mean_bytes": 290329531.73333335,
+  "rss_last_hour_mean_bytes": 293324424.53333336,
+  "rss_slope_bytes_per_hour": 741816.5066305777,
+  "rss_slope_after_first_quarter_bytes_per_hour": -116952.8039224311,
+  "sleep_prevented": true,
+  "threads_max": 31,
+  "threads_end": 25,
+  "handles_max": 350,
+  "handles_end": 340,
+  "db_bytes_end": 5439488,
+  "wal_bytes_max": 4264232,
+  "pending_max": 7,
+  "pending_end": 1,
+  "hourly_queue_wait_seconds": [
+    {
+      "window_index": 0,
+      "window_start_seconds": 0,
+      "count": 943,
+      "p50": 0.046999999991385266,
+      "p95": 2.6560000000026776,
+      "mean": 0.6641495227994733,
+      "max": 24.25
+    },
+    {
+      "window_index": 1,
+      "window_start_seconds": 3600,
+      "count": 943,
+      "p50": 0.046999999991385266,
+      "p95": 0.07800000000861473,
+      "mean": 0.04284623541899407,
+      "max": 0.09399999999732245
+    },
+    {
+      "window_index": 2,
+      "window_start_seconds": 7200,
+      "count": 942,
+      "p50": 0.046999999991385266,
+      "p95": 0.07800000000861473,
+      "mean": 0.04151592356696413,
+      "max": 0.09399999999732245
+    },
+    {
+      "window_index": 3,
+      "window_start_seconds": 10800,
+      "count": 943,
+      "p50": 0.046999999991385266,
+      "p95": 0.07800000000861473,
+      "mean": 0.04132767762462715,
+      "max": 0.09399999999732245
+    }
+  ],
+  "hourly_asr_elapsed_seconds": [
+    {
+      "window_index": 0,
+      "window_start_seconds": 0,
+      "count": 943,
+      "p50": 1.264999999999418,
+      "p95": 3.375,
+      "mean": 1.6321845174975278,
+      "max": 15.047000000005937
+    },
+    {
+      "window_index": 1,
+      "window_start_seconds": 3600,
+      "count": 943,
+      "p50": 1.1569999999919673,
+      "p95": 2.0780000000086147,
+      "mean": 1.2979533404029087,
+      "max": 3.0939999999973224
+    },
+    {
+      "window_index": 2,
+      "window_start_seconds": 7200,
+      "count": 943,
+      "p50": 0.9370000000053551,
+      "p95": 1.187999999994645,
+      "mean": 0.9573297985153636,
+      "max": 2.172000000005937
+    },
+    {
+      "window_index": 3,
+      "window_start_seconds": 10800,
+      "count": 942,
+      "p50": 0.9219999999913853,
+      "p95": 1.1720000000059372,
+      "mean": 0.9409118895963325,
+      "max": 1.764999999999418
+    }
+  ],
+  "limitations": [
+    "identity completion excludes Azure network and quota behavior",
+    "looped synthetic TTS input is not real film dialogue",
+    "single-process evidence; not a clean-machine multi-user scenario"
+  ]
+}

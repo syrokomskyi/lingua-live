@@ -1,0 +1,26 @@
+{
+  "schema": "lingualive/soak-analysis@1",
+  "soak_dir": "benchmarks\\soak-4h-20261212-0201",
+  "total_segments": 490,
+  "state_counts": {
+    "COMPLETE": 490
+  },
+  "non_terminal_segments": {},
+  "pending_pcm_by_state": {},
+  "event_counts": {},
+  "error_event_counts": {},
+  "transcript_checks": [
+    {
+      "session_id": "9429f643-d33f-44fc-83ee-98f061d775be",
+      "complete_segments": 490,
+      "transcript_files": 1,
+      "transcript_lines": 490
+    }
+  ],
+  "segment_time_span": {
+    "first": "2026-12-12T02:01:44.475Z",
+    "last": "2026-12-12T02:32:52.635Z"
+  },
+  "findings": [],
+  "archive_complete": true
+}

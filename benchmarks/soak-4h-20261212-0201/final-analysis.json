@@ -1,0 +1,45 @@
+{
+  "schema": "lingualive/soak-analysis@1",
+  "soak_dir": "benchmarks\\soak-4h-20261212-0201",
+  "total_segments": 3772,
+  "state_counts": {
+    "CAPTURED": 1,
+    "COMPLETE": 3771
+  },
+  "non_terminal_segments": {
+    "CAPTURED": 1
+  },
+  "pending_pcm_by_state": {
+    "CAPTURED": [
+      1,
+      22912
+    ]
+  },
+  "event_counts": {},
+  "error_event_counts": {},
+  "transcript_checks": [
+    {
+      "session_id": "9429f643-d33f-44fc-83ee-98f061d775be",
+      "complete_segments": 3771,
+      "transcript_files": 1,
+      "transcript_lines": 3771
+    }
+  ],
+  "segment_time_span": {
+    "first": "2026-12-12T02:01:44.475Z",
+    "last": "2026-12-12T06:01:43.496Z"
+  },
+  "findings": [
+    {
+      "check": "terminal_states",
+      "severity": "fail",
+      "detail": "non-terminal segments after clean stop: {'CAPTURED': 1}"
+    },
+    {
+      "check": "pending_pcm_drain",
+      "severity": "warning",
+      "detail": "CAPTURED segments still hold 22912 bytes of pending PCM in 1 segments; expected only if the soak ended mid-flight"
+    }
+  ],
+  "archive_complete": false
+}
