@@ -725,6 +725,42 @@ def test_stop_drains_segmentation_queue_and_flushes_in_progress_speech(tmp_path,
     storage.close()
 
 
+def test_stop_projects_translations_that_complete_during_shutdown(tmp_path):
+    """A translation finishing inside the shutdown window must reach the transcript.
+
+    Shutdown ordering must drain producers before the projection consumer:
+    the translation worker blocks inside its in-flight HTTP call while stop()
+    runs, commits the completion only after the stop flag is set, and the
+    projection worker must still be alive to write that final tail instead of
+    having exited on an early sentinel.
+    """
+    import threading
+
+    translator = BlockingTranslator()
+    storage, _recognizer, pipeline = make_pipeline(tmp_path, translator)
+    pipeline.audio_source_factory = TwoBurstSource
+    session_id = pipeline.create_session("shutdown projection tail")
+    pipeline.start_capture()
+    assert translator.started.wait(3), "first translation did not reach the blocking boundary"
+    stop_thread = threading.Thread(
+        target=lambda: pipeline.stop(close_session=False, wait=True), daemon=True
+    )
+    stop_thread.start()
+    # Give a misordered shutdown time to retire the projection worker before
+    # the in-flight translation commits; a correctly ordered shutdown instead
+    # keeps it alive until the producers have drained.
+    time.sleep(0.7)
+    translator.release.set()
+    stop_thread.join(timeout=15)
+    assert not stop_thread.is_alive(), "stop() deadlocked behind the released translation"
+    txt = tmp_path / "sessions" / session_id / "transcript.de.txt"
+    assert txt.exists() and "DE::hello world" in txt.read_text(encoding="utf-8"), (
+        "a translation that committed during shutdown never reached the automatic transcript; "
+        "projection must outlive the producer workers at stop"
+    )
+    storage.close()
+
+
 def test_pending_pcm_cap_stops_capture_instead_of_silent_loss(tmp_path, monkeypatch):
     import lingualive.storage as storage_module
 

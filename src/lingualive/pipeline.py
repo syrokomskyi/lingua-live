@@ -79,6 +79,7 @@ class Pipeline:
         self._stop_workers = threading.Event()
         self._capture_stop = threading.Event()
         self._threads: list[threading.Thread] = []
+        self._projection_thread: threading.Thread | None = None
         self._capture_thread: threading.Thread | None = None
         self._source: AudioSource | None = None
         self._source_lock = threading.Lock()
@@ -127,15 +128,16 @@ class Pipeline:
         if self._threads and any(thread.is_alive() for thread in self._threads):
             return
         self._stop_workers.clear()
+        self._projection_thread = threading.Thread(
+            target=self._projection_loop, name="lingualive-projection", daemon=True
+        )
         self._threads = [
             threading.Thread(target=self._segment_loop, name="lingualive-segmenter", daemon=True),
             threading.Thread(target=self._asr_loop, name="lingualive-asr", daemon=True),
             threading.Thread(
                 target=self._translation_loop, name="lingualive-translation", daemon=True
             ),
-            threading.Thread(
-                target=self._projection_loop, name="lingualive-projection", daemon=True
-            ),
+            self._projection_thread,
         ]
         for thread in self._threads:
             thread.start()
@@ -202,10 +204,16 @@ class Pipeline:
         if wait and self._capture_thread:
             self._capture_thread.join(timeout=3)
         self._stop_workers.set()
-        self._projection_queue.put(None)
         if wait:
+            # Producers drain before the projection consumer retires: in-flight
+            # work keeps committing completions after the stop flag is set, and
+            # those final requests must still find a live projection worker.
             for thread in self._threads:
-                thread.join(timeout=3)
+                if thread is not self._projection_thread:
+                    thread.join(timeout=3)
+        self._projection_queue.put(None)
+        if wait and self._projection_thread is not None:
+            self._projection_thread.join(timeout=3)
         self.capture_status = CaptureStatus.STOPPED
 
     def _capture_loop(self, run_id: int) -> None:
