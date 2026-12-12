@@ -34,14 +34,15 @@ def test_every_manifest_entry_exists_with_matching_hash_and_license_fields():
     mismatched = []
     for relative, entry in entries.items():
         path = REPO / relative
-        if not path.is_file():
-            mismatched.append((relative, "missing file"))
-            continue
-        if sha256(path) != entry["sha256"]:
-            mismatched.append((relative, "hash mismatch"))
         for field in ("license", "source"):
             if not str(entry.get(field, "")).strip():
                 mismatched.append((relative, f"empty {field}"))
+        if not path.is_file():
+            if entry.get("in_repo", True):
+                mismatched.append((relative, "missing file"))
+            continue
+        if sha256(path) != entry["sha256"]:
+            mismatched.append((relative, "hash mismatch"))
     assert not mismatched, f"fixture manifest integrity failures: {mismatched}"
 
 

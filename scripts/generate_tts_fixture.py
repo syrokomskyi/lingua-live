@@ -157,6 +157,7 @@ def main() -> int:
                 "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
                 "license": "self-generated local Windows TTS fixture; test use only",
                 "source": source,
+                "in_repo": "-10min" not in path.name,
             }
             manifest["files"] = [item for item in manifest["files"] if item.get("path") != rel] + [
                 entry

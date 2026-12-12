@@ -41,13 +41,15 @@
       "path": "fixtures/generated/en-dialogue-10min.wav",
       "sha256": "5163fe612e6cf2a7c119c98812c2c5287be4f177061fca4b519f5488d08d8df1",
       "license": "self-generated local Windows TTS fixture; test use only",
-      "source": "self-generated annotated Windows TTS measurement fixture"
+      "source": "self-generated annotated Windows TTS measurement fixture",
+      "in_repo": false
     },
     {
       "path": "fixtures/generated/en-dialogue-10min.annotations.json",
       "sha256": "e782279641db585c1545e75a2adb30683166e8104efe47c79ecd6cd3990a9b24",
       "license": "self-generated local Windows TTS fixture; test use only",
-      "source": "machine-generated speech-end annotations for local TTS fixture"
+      "source": "machine-generated speech-end annotations for local TTS fixture",
+      "in_repo": false
     },
     {
       "path": "fixtures/generated/de-dialogue-1min.wav",

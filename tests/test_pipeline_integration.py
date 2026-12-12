@@ -79,10 +79,16 @@ class FakeTranslator:
 
 def wait_for(predicate, timeout=5.0, message="condition was not reached"):
     deadline = time.monotonic() + timeout
+    last_error = None
     while time.monotonic() < deadline:
-        if predicate():
-            return
+        try:
+            if predicate():
+                return
+        except Exception as exc:
+            last_error = exc
         time.sleep(0.03)
+    if last_error is not None:
+        message = f"{message} (last predicate error: {last_error!r})"
     raise AssertionError(message)
 
 
@@ -137,7 +143,10 @@ def test_console_vertical_slice_durable_asr_translation_and_txt(tmp_path):
     assert segments[0].mt_provider == "azure-translator-v3"
     assert recognizer.calls == 1
     assert storage.quota_usage_since("2000-01-01T00:00:00Z") == len("hello world")
-    assert "complete" in event_times and "projection" in event_times
+    wait_for(
+        lambda: "complete" in event_times and "projection" in event_times,
+        message="completion and projection events were not published",
+    )
     leaked = "\n".join(str(payload) for _kind, payload in all_events)
     assert "hello world" not in leaked, "runtime events must not carry transcript text"
     assert "secret-never-logged" not in leaked, "runtime events must not carry credentials"
