@@ -796,3 +796,40 @@ def test_pcmless_captured_zombie_does_not_block_or_spin_asr_queue(tmp_path):
     )
     pipeline.stop(close_session=False)
     storage.close()
+
+
+def test_auto_language_needs_language_segments_are_promoted_after_stabilization(tmp_path):
+    """Auto mode must not lose early utterances captured before language stabilization."""
+    translator = FakeTranslator()
+    storage, recognizer, pipeline = make_pipeline(tmp_path, translator)
+    pipeline.config.source_mode = "auto"
+    pipeline.audio_source_factory = lambda: BurstSource(8, frame_delay=0.01)
+    session_id = pipeline.create_session("auto language")
+    pipeline.start_capture()
+    wait_for(
+        lambda: len(storage.session_segments(session_id)) == 8
+        and all(
+            segment.state == SegmentState.COMPLETE
+            for segment in storage.session_segments(session_id)
+        ),
+        timeout=25,
+        message="pre-stabilization utterances were lost instead of promoted after language lock",
+    )
+    assert recognizer.calls == 8, (
+        "promotion must reuse stored text; re-running ASR would waste CPU and break the durable contract"
+    )
+    txt = tmp_path / "sessions" / session_id / "transcript.de.txt"
+
+    def transcript_complete() -> bool:
+        if not txt.exists():
+            return False
+        lines = [line for line in txt.read_text(encoding="utf-8").splitlines() if line.strip()]
+        return len(lines) == 8
+
+    wait_for(
+        transcript_complete,
+        timeout=10,
+        message="promoted segments never reached the automatic transcript",
+    )
+    pipeline.stop(close_session=False)
+    storage.close()
