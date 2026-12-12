@@ -59,3 +59,32 @@ def test_localization_fallback_and_hotkey_parse():
     _modifiers, vk = parse_shortcut("Ctrl+Alt+X")
     assert vk == ord("X")
     assert parse_shortcut("X") is None
+
+
+def test_stale_completion_policy_filters_old_segments_from_automatic_overlay():
+    from lingualive.app import should_auto_show_completion
+
+    assert should_auto_show_completion(
+        segment_session_id="live",
+        active_session_id="live",
+        segment_end_ms=9_000,
+        latest_capture_end_ms=10_000,
+    )
+    assert not should_auto_show_completion(
+        segment_session_id="live",
+        active_session_id="live",
+        segment_end_ms=1_000,
+        latest_capture_end_ms=10_000,
+    )
+    assert not should_auto_show_completion(
+        segment_session_id="old",
+        active_session_id="live",
+        segment_end_ms=9_000,
+        latest_capture_end_ms=10_000,
+    )
+    assert not should_auto_show_completion(
+        segment_session_id="live",
+        active_session_id=None,
+        segment_end_ms=9_000,
+        latest_capture_end_ms=10_000,
+    )

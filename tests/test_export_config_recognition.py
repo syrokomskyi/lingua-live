@@ -250,3 +250,28 @@ def test_export_snapshot_is_consistent_when_writer_commits_during_read(tmp_path,
     )
     assert [segment.sequence for segment in storage.session_segments(session_id)] == [0, 1]
     storage.close()
+
+
+def test_projection_disk_full_failure_preserves_existing_output_and_sqlite(tmp_path, monkeypatch):
+    import lingualive.export as export_module
+
+    storage = Storage(tmp_path)
+    session_id = storage.create_session(
+        title="disk full", target_lang="de", source_mode="en", profile_id="p"
+    )
+    complete_segment(storage, session_id, 0, "hello", "hallo")
+    projection = ProjectionService(storage)
+    txt_path, _status_path, exported = projection.rebuild_session(session_id)
+    assert exported
+    original_text = txt_path.read_text(encoding="utf-8")
+
+    def disk_full_replace(_src, _dst):
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(export_module.os, "replace", disk_full_replace)
+    _txt_path, _status_path, exported = projection.rebuild_session(session_id)
+    assert not exported
+    assert txt_path.read_text(encoding="utf-8") == original_text
+    assert storage.session_counts(session_id)["COMPLETE"] == 1
+    assert storage.get_segment(storage.session_segments(session_id)[0].id).target_text == "hallo"
+    storage.close()

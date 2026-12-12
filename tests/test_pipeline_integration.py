@@ -86,7 +86,7 @@ def wait_for(predicate, timeout=5.0, message="condition was not reached"):
     raise AssertionError(message)
 
 
-def make_pipeline(tmp_path: Path, translator: FakeTranslator):
+def make_pipeline(tmp_path: Path, translator: FakeTranslator, recognizer=None):
     storage = Storage(tmp_path)
     cfg = AppConfig(
         azure_region="westus",
@@ -98,7 +98,7 @@ def make_pipeline(tmp_path: Path, translator: FakeTranslator):
     )
     credentials = MemoryCredentialStore()
     credentials.set_key(cfg.profile_id, "secret-never-logged")
-    recognizer = StaticRecognizer(text="hello world", language="en")
+    recognizer = recognizer or StaticRecognizer(text="hello world", language="en")
     pipeline = Pipeline(
         storage=storage,
         config=cfg,
@@ -343,21 +343,42 @@ def test_quota_warning_event_at_eighty_percent(tmp_path):
     storage.close()
 
 
-class TwoBurstSource:
+class BurstSource:
+    def __init__(self, bursts: int = 2, *, endless: bool = False, frame_delay: float = 0.0):
+        self.bursts = bursts
+        self.endless = endless
+        self.frame_delay = frame_delay
+        self.closed = False
+
     def frames(self):
         tone = np.full(VAD_FRAME_SAMPLES, 0.25, dtype=np.float32)
         silence = np.zeros(VAD_FRAME_SAMPLES, dtype=np.float32)
         monotonic = 0
-        for _burst in range(2):
+        burst = 0
+        while not self.closed and (self.endless or burst < self.bursts):
             for _idx in range(10):
+                if self.closed:
+                    return
                 yield AudioFrame(samples=tone, sample_rate=16000, monotonic_ms=monotonic)
                 monotonic += 32
+                if self.frame_delay:
+                    time.sleep(self.frame_delay)
             for _idx in range(16):
+                if self.closed:
+                    return
                 yield AudioFrame(samples=silence, sample_rate=16000, monotonic_ms=monotonic)
                 monotonic += 32
+                if self.frame_delay:
+                    time.sleep(self.frame_delay)
+            burst += 1
 
     def close(self):
-        return
+        self.closed = True
+
+
+class TwoBurstSource(BurstSource):
+    def __init__(self):
+        super().__init__(2)
 
 
 class BlockingTranslator:
@@ -407,4 +428,275 @@ def test_slow_http_does_not_block_independent_asr_worker(tmp_path):
         message="segments did not drain after the slow HTTP boundary recovered",
     )
     pipeline.stop()
+    storage.close()
+
+
+class SlowRecognizer(StaticRecognizer):
+    def __init__(self, delay: float):
+        super().__init__(text="hello world", language="en")
+        self.delay = delay
+        self.started = 0
+
+    def recognize(self, pcm16le: bytes, *, source_mode: str):
+        self.started += 1
+        time.sleep(self.delay)
+        return super().recognize(pcm16le, source_mode=source_mode)
+
+
+def test_slow_asr_builds_durable_backlog_and_drains_fifo(tmp_path):
+    recognizer = SlowRecognizer(delay=0.25)
+    storage, _recognizer, pipeline = make_pipeline(tmp_path, FakeTranslator(), recognizer)
+    pipeline.audio_source_factory = lambda: BurstSource(3)
+    completion_order = []
+
+    def record_completion(kind, payload):
+        if kind == "complete":
+            completion_order.append(storage.get_segment(payload["segment_id"]).sequence)
+
+    pipeline.subscribe(record_completion)
+    session_id = pipeline.create_session("slow asr")
+    pipeline.start_capture()
+    wait_for(
+        lambda: len(storage.session_segments(session_id)) == 3,
+        timeout=4,
+        message="three bursts were not durably captured",
+    )
+    backlog_at_capture_end = sum(
+        segment.state == SegmentState.CAPTURED for segment in storage.session_segments(session_id)
+    )
+    assert backlog_at_capture_end >= 2, (
+        "the slow recognizer should leave a durable CAPTURED backlog instead of dropping audio"
+    )
+    wait_for(
+        lambda: all(
+            segment.state == SegmentState.COMPLETE
+            for segment in storage.session_segments(session_id)
+        ),
+        timeout=8,
+        message="slow ASR backlog did not drain to completion",
+    )
+    assert completion_order == [0, 1, 2]
+    pipeline.stop()
+    storage.close()
+
+
+def test_restart_drains_durable_asr_backlog_without_recapture(tmp_path):
+    recognizer = SlowRecognizer(delay=0.5)
+    storage, _recognizer, pipeline = make_pipeline(tmp_path, FakeTranslator(), recognizer)
+    pipeline.audio_source_factory = lambda: BurstSource(4)
+    session_id = pipeline.create_session("restart drain")
+    pipeline.start_capture()
+    wait_for(
+        lambda: len(storage.session_segments(session_id)) == 4,
+        timeout=4,
+        message="four bursts were not durably captured",
+    )
+    pipeline.stop(close_session=False, wait=True)
+    captured_before_restart = [
+        segment
+        for segment in storage.session_segments(session_id)
+        if segment.state == SegmentState.CAPTURED
+    ]
+    assert len(captured_before_restart) >= 2, "test must restart with a real pending ASR backlog"
+    storage.close()
+
+    reopened = Storage(tmp_path)
+    reopened.recover_startup()
+    cfg = AppConfig(
+        azure_region="westus",
+        setup_complete=True,
+        f0_acknowledged=True,
+        cloud_consent=True,
+        source_mode="en",
+        target_lang="de",
+        profile_id=reopened.get_session(session_id).profile_id,
+    )
+    credentials = MemoryCredentialStore()
+    credentials.set_key(cfg.profile_id, "secret-never-logged")
+    fast_recognizer = StaticRecognizer(text="hello world", language="en")
+    restarted = Pipeline(
+        storage=reopened,
+        config=cfg,
+        recognizer=fast_recognizer,
+        vad_factory=EnergyVad,
+        credential_store=credentials,
+        translation_client_factory=FakeTranslator,
+        audio_source_factory=None,
+    )
+    restarted.start_workers()
+    wait_for(
+        lambda: all(
+            segment.state == SegmentState.COMPLETE
+            for segment in reopened.session_segments(session_id)
+        ),
+        timeout=8,
+        message="durable ASR backlog did not drain after restart",
+    )
+    assert fast_recognizer.calls == len(captured_before_restart), (
+        "restart must recognize only segments still needing ASR; recognized text must not require recapture"
+    )
+    restarted.stop(close_session=False)
+    reopened.close()
+
+
+def test_db_write_failure_stops_capture_and_surfaces_archive_error(tmp_path, monkeypatch):
+    import sqlite3
+
+    storage, _recognizer, pipeline = make_pipeline(tmp_path, FakeTranslator())
+    pipeline.audio_source_factory = lambda: BurstSource(endless=True, frame_delay=0.001)
+    archive_errors = []
+    pipeline.subscribe(
+        lambda kind, payload: archive_errors.append(payload) if kind == "archive_error" else None
+    )
+
+    def fail_write(**_kwargs):
+        raise sqlite3.OperationalError("database or disk is full")
+
+    monkeypatch.setattr(storage, "add_captured_segment", fail_write)
+    pipeline.create_session("db full")
+    pipeline.start_capture()
+    wait_for(
+        lambda: pipeline.capture_status == CaptureStatus.ERROR and bool(archive_errors),
+        timeout=3,
+        message="storage write failure did not stop capture with a visible archive error",
+    )
+    wait_for(
+        lambda: pipeline._capture_thread is not None and not pipeline._capture_thread.is_alive(),
+        timeout=3,
+        message="capture thread continued after durable storage failure",
+    )
+    assert archive_errors[0]["safe_code"] == "OperationalError"
+    assert pipeline.archive_status == "error"
+    pipeline.stop(close_session=False)
+    storage.close()
+
+
+def test_bounded_capture_queue_overflow_records_explicit_gap(tmp_path, monkeypatch):
+    import lingualive.pipeline as pipeline_module
+
+    original_process = pipeline_module.SpeechSegmenter.process
+
+    def slow_segmenter_process(self, frame):
+        time.sleep(0.02)
+        return original_process(self, frame)
+
+    monkeypatch.setattr(pipeline_module.SpeechSegmenter, "process", slow_segmenter_process)
+    storage, _recognizer, pipeline = make_pipeline(tmp_path, FakeTranslator())
+    pipeline.audio_source_factory = lambda: BurstSource(endless=True, frame_delay=0.0001)
+    session_id = pipeline.create_session("queue overflow")
+    pipeline.start_capture()
+    wait_for(
+        lambda: pipeline._raw_queue.full(),
+        timeout=3,
+        message="fast input did not saturate the bounded in-memory capture queue",
+    )
+    pipeline.stop(close_session=False, wait=True)
+    details = [
+        str(row["safe_detail"])
+        for row in storage.session_events(session_id)
+        if row["type"] == "capture_gap"
+    ]
+    assert any("bounded memory queue overflow dropped" in detail for detail in details), (
+        "queue saturation must become an explicit capture gap, not silent audio loss"
+    )
+    storage.close()
+
+
+def test_pending_pcm_cap_stops_capture_instead_of_silent_loss(tmp_path, monkeypatch):
+    import lingualive.storage as storage_module
+
+    monkeypatch.setattr(storage_module, "MAX_PENDING_PCM_BYTES", 1)
+    storage, _recognizer, pipeline = make_pipeline(tmp_path, FakeTranslator())
+    pipeline.audio_source_factory = lambda: BurstSource(endless=True, frame_delay=0.001)
+    archive_errors = []
+    pipeline.subscribe(
+        lambda kind, payload: archive_errors.append(payload) if kind == "archive_error" else None
+    )
+    session_id = pipeline.create_session("pcm cap")
+    pipeline.start_capture()
+    wait_for(
+        lambda: pipeline.capture_status == CaptureStatus.ERROR and bool(archive_errors),
+        timeout=3,
+        message="pending PCM cap did not stop capture with a visible archive error",
+    )
+    assert archive_errors[0]["safe_code"] == "StorageCapError"
+    assert pipeline.archive_status == "error"
+    assert not storage.session_segments(session_id), (
+        "an over-cap segment must not be partially committed as durable input"
+    )
+    pipeline.stop(close_session=False)
+    storage.close()
+
+
+class OneBurstThenSilenceSource:
+    def __init__(self):
+        self.closed = False
+
+    def frames(self):
+        tone = np.full(VAD_FRAME_SAMPLES, 0.25, dtype=np.float32)
+        silence = np.zeros(VAD_FRAME_SAMPLES, dtype=np.float32)
+        monotonic = 0
+        for _idx in range(10):
+            if self.closed:
+                return
+            yield AudioFrame(samples=tone, sample_rate=16000, monotonic_ms=monotonic)
+            monotonic += 32
+            time.sleep(0.001)
+        while not self.closed:
+            yield AudioFrame(samples=silence, sample_rate=16000, monotonic_ms=monotonic)
+            monotonic += 32
+            time.sleep(0.001)
+
+    def close(self):
+        self.closed = True
+
+
+def test_capture_clock_advances_through_silence_for_stale_filtering(tmp_path):
+    storage, _recognizer, pipeline = make_pipeline(tmp_path, FakeTranslator())
+    pipeline.audio_source_factory = OneBurstThenSilenceSource
+    session_id = pipeline.create_session("stale clock")
+    pipeline.start_capture()
+    wait_for(
+        lambda: bool(storage.session_segments(session_id)),
+        timeout=3,
+        message="initial speech burst was not captured",
+    )
+    segment_end = storage.session_segments(session_id)[0].end_ms
+    wait_for(
+        lambda: pipeline._latest_capture_end_ms.get(session_id, 0) > segment_end + 1000,
+        timeout=3,
+        message="capture clock did not advance through trailing silence",
+    )
+    pipeline.stop(close_session=False)
+    storage.close()
+
+
+def test_completion_event_carries_capture_clock_for_overlay_stale_filter(tmp_path):
+    translator = BlockingTranslator()
+    storage, _recognizer, pipeline = make_pipeline(tmp_path, translator)
+    pipeline.audio_source_factory = OneBurstThenSilenceSource
+    completions = []
+    pipeline.subscribe(
+        lambda kind, payload: completions.append(payload) if kind == "complete" else None
+    )
+    session_id = pipeline.create_session("stale completion")
+    pipeline.start_capture()
+    assert translator.started.wait(3), "translation did not reach the blocking HTTP boundary"
+    wait_for(
+        lambda: bool(storage.session_segments(session_id)),
+        timeout=3,
+        message="speech segment was not captured",
+    )
+    segment_end = storage.session_segments(session_id)[0].end_ms
+    wait_for(
+        lambda: pipeline._latest_capture_end_ms.get(session_id, 0) > segment_end + 1000,
+        timeout=3,
+        message="capture clock did not advance before completion",
+    )
+    translator.release.set()
+    wait_for(lambda: bool(completions), timeout=3, message="completion event was not emitted")
+    assert completions[0]["capture_end_ms"] - segment_end > 1000, (
+        "overlay staleness must use the live capture clock carried with the completion event"
+    )
+    pipeline.stop(close_session=False)
     storage.close()

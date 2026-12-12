@@ -91,6 +91,19 @@ def build_translation_factory(config: AppConfig, credentials: CredentialStore):
     return factory
 
 
+def should_auto_show_completion(
+    *,
+    segment_session_id: str,
+    active_session_id: str | None,
+    segment_end_ms: int,
+    latest_capture_end_ms: int,
+    max_age_ms: int = 8000,
+) -> bool:
+    if not active_session_id or segment_session_id != active_session_id:
+        return False
+    return latest_capture_end_ms - segment_end_ms <= max_age_ms
+
+
 def build_pipeline(
     resources: RuntimeResources,
     *,
@@ -376,7 +389,8 @@ def run_gui(*, data_dir: Path, model_root: Path) -> int:
             elif kind == "complete":
                 segment = storage.get_segment(payload.get("segment_id", ""))
                 if segment and segment.session_id == pipeline.active_session_id:
-                    stale = self.latest_capture_end - segment.end_ms > 8000
+                    capture_end_ms = int(payload.get("capture_end_ms", self.latest_capture_end))
+                    self.latest_capture_end = max(self.latest_capture_end, capture_end_ms)
                     phrase = {
                         "source": segment.source_text or "",
                         "target": segment.target_text or "",
@@ -384,9 +398,15 @@ def run_gui(*, data_dir: Path, model_root: Path) -> int:
                     self.recent_phrases.append(phrase)
                     self.recent_phrases = self.recent_phrases[-20:]
                     self.previous_index = None
-                    overlay.show_phrase(
-                        source=phrase["source"], target=phrase["target"], stale=stale
-                    )
+                    if should_auto_show_completion(
+                        segment_session_id=segment.session_id,
+                        active_session_id=pipeline.active_session_id,
+                        segment_end_ms=segment.end_ms,
+                        latest_capture_end_ms=capture_end_ms,
+                    ):
+                        overlay.show_phrase(
+                            source=phrase["source"], target=phrase["target"], stale=False
+                        )
             elif kind in {
                 "capture_error",
                 "archive_error",

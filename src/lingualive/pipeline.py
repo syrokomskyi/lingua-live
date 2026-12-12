@@ -313,6 +313,7 @@ class Pipeline:
                     try:
                         for segment in segmenter.gap(int(gap_ms)):
                             self._write_captured(segment)
+                        self._note_capture_clock(segmenter.session_id, segmenter.next_output_ms)
                     except Exception as exc:
                         self._archive_error(
                             segmenter.session_id, "segmenter_gap_error", type(exc).__name__
@@ -324,6 +325,7 @@ class Pipeline:
                         for segment in segmenter.flush(final=False):
                             self._write_captured(segment)
                     segments = segmenter.process(payload)  # type: ignore[arg-type]
+                    self._note_capture_clock(segmenter.session_id, segmenter.next_output_ms)
                     for segment in segments:
                         self._write_captured(segment)
                 except Exception as exc:
@@ -336,6 +338,7 @@ class Pipeline:
                 try:
                     for segment in segmenter.flush(final=True):
                         self._write_captured(segment)
+                    self._note_capture_clock(segmenter.session_id, segmenter.next_output_ms)
                     self._time_offsets[segmenter.session_id] = max(
                         self._time_offsets.get(segmenter.session_id, 0),
                         segmenter.next_output_ms,
@@ -343,6 +346,11 @@ class Pipeline:
                 except Exception as exc:
                     self._archive_error(segmenter.session_id, "flush_error", type(exc).__name__)
                 segmenter = None
+
+    def _note_capture_clock(self, session_id: str, end_ms: int) -> None:
+        self._latest_capture_end_ms[session_id] = max(
+            self._latest_capture_end_ms.get(session_id, 0), int(end_ms)
+        )
 
     def _write_captured(self, segment) -> None:
         try:
@@ -353,9 +361,7 @@ class Pipeline:
                 pcm16le=segment.pcm16le,
                 speech_end_ms=segment.speech_end_ms,
             )
-            self._latest_capture_end_ms[segment.session_id] = max(
-                self._latest_capture_end_ms.get(segment.session_id, 0), segment.end_ms
-            )
+            self._note_capture_clock(segment.session_id, segment.end_ms)
             self._emit(
                 "captured",
                 {
@@ -367,6 +373,13 @@ class Pipeline:
                 },
             )
         except Exception as exc:
+            self.capture_status = CaptureStatus.ERROR
+            self._capture_stop.set()
+            with self._source_lock:
+                source = self._source
+            if source is not None:
+                with contextlib.suppress(Exception):
+                    source.close()
             self._archive_error(segment.session_id, "capture_write_error", type(exc).__name__)
 
     def _archive_error(self, session_id: str | None, event_type: str, safe_code: str) -> None:
@@ -491,6 +504,9 @@ class Pipeline:
                             "segment_id": job.id,
                             "provider": "identity",
                             "committed_monotonic": committed_monotonic,
+                            "capture_end_ms": self._latest_capture_end_ms.get(
+                                job.session_id, job.end_ms
+                            ),
                         },
                     )
                 continue
@@ -567,6 +583,9 @@ class Pipeline:
                             "segment_id": job.id,
                             "provider": result.provider,
                             "committed_monotonic": committed_monotonic,
+                            "capture_end_ms": self._latest_capture_end_ms.get(
+                                job.session_id, job.end_ms
+                            ),
                         },
                     )
                 continue
