@@ -6,6 +6,7 @@ from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QColor, QGuiApplication, QMouseEvent, QPalette
 from PySide6.QtWidgets import QLabel, QVBoxLayout, QWidget
 
+
 class OverlayWindow(QWidget):
     def __init__(self, config_overlay: dict, locale: str = "en"):
         super().__init__()
