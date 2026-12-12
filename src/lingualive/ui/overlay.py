@@ -52,10 +52,20 @@ class OverlayWindow(QWidget):
         index = self.monitor if 0 <= self.monitor < len(screens) else 0
         return screens[index].availableGeometry()
 
+    def _five_row_height(self) -> int:
+        probe_width = max(50, self._inner_width() - 4)
+        self._probe.setText("Xg")
+        line = self._probe.heightForWidth(probe_width) + 12
+        rows = 5 * line + 4 * ROW_SPACING
+        return rows + 2 * MARGIN_Y + MARGIN_BOTTOM_EXTRA
+
     def _fit_to_screen(self) -> None:
         geo = self._screen_geometry()
-        height = max(1, geo.height() // 2)
-        self.resize(geo.width(), height)
+        half = max(1, geo.height() // 2)
+        width = geo.width()
+        self.resize(width, half)
+        height = min(geo.height(), max(half, self._five_row_height()))
+        self.resize(width, height)
         y = geo.y() if self.placement == "top" else geo.y() + geo.height() - height
         self.move(geo.x(), y)
         self._relayout_rows()
@@ -73,7 +83,7 @@ class OverlayWindow(QWidget):
     def _font_stylesheet(self) -> str:
         return (
             f"color: white; font-size: {self._font_size}px; font-weight: 600;"
-            "background: transparent; padding: 2px;"
+            "background: transparent; padding: 2px 2px 8px 2px;"
         )
 
     def _apply_probe_font(self) -> None:
@@ -103,7 +113,7 @@ class OverlayWindow(QWidget):
         if not text:
             return 0
         self._probe.setText(text)
-        return self._probe.heightForWidth(width) + 4
+        return self._probe.heightForWidth(width) + 12
 
     def _row_height(self, phrase: dict) -> int:
         target = self._display_target(phrase)

@@ -237,3 +237,13 @@ def test_overlay_font_change_rebuilds_rows_without_losing_text():
     assert overlay.rows_text() == ["hallo welt"]
     label = overlay._row_widgets[0].findChildren(QLabel)[0]
     assert "font-size: 48px" in label.styleSheet()
+
+
+def test_overlay_guarantees_at_least_five_rows_at_large_fonts():
+    qapp()
+    overlay = OverlayWindow({"mode": "target", "font_size": 72})
+    for index in range(30):
+        overlay.show_phrase(source=f"line {index}", target=f"zeile {index}")
+    assert len(overlay.rows_text()) >= 5
+    last = overlay._row_widgets[-1]
+    assert last.geometry().bottom() <= overlay.height() - 20
