@@ -7,7 +7,6 @@ import queue
 import threading
 import time
 import uuid
-from collections import deque
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -76,8 +75,6 @@ class Pipeline:
         self.archive_status = "idle"
         self._listeners: list[Callable[[str, dict[str, Any]], None]] = []
         self._raw_queue: queue.Queue[tuple[str, object]] = queue.Queue(maxsize=128)
-        self._raw_control: deque[tuple[str, object]] = deque()
-        self._raw_control_lock = threading.Lock()
         self._projection_queue: queue.Queue[str | None] = queue.Queue()
         self._stop_workers = threading.Event()
         self._capture_stop = threading.Event()
@@ -211,23 +208,11 @@ class Pipeline:
                 thread.join(timeout=3)
         self.capture_status = CaptureStatus.STOPPED
 
-    def _queue_capture_gap(self, session_id: str | None, run_id: int, gap_ms: int) -> None:
-        if session_id is None or gap_ms <= 0:
-            return
-        with self._raw_control_lock:
-            for index, (kind, payload) in enumerate(self._raw_control):
-                if kind != "gap":
-                    continue
-                old_session, old_run, old_ms = payload  # type: ignore[misc]
-                if old_session == session_id and old_run == run_id:
-                    self._raw_control[index] = ("gap", (session_id, run_id, int(old_ms) + gap_ms))
-                    return
-            self._raw_control.append(("gap", (session_id, run_id, gap_ms)))
-
     def _capture_loop(self, run_id: int) -> None:
         assert self.audio_source_factory is not None
         session_id = self.active_session_id
         dropped = 0
+        pending_gap_ms = 0
         source = self.audio_source_factory()
         with self._source_lock:
             self._source = source
@@ -237,12 +222,16 @@ class Pipeline:
             for frame in source.frames():
                 if self._capture_stop.is_set() or self._stop_workers.is_set():
                     break
+                frame_ms = max(1, round(len(frame.samples) * 1000 / frame.sample_rate))
                 try:
-                    self._raw_queue.put_nowait(("frame", frame))
+                    # Dropped-frame gaps ride on the next frame that actually
+                    # enters the queue, so the discontinuity is applied exactly
+                    # where it happened instead of overtaking the backlog.
+                    self._raw_queue.put_nowait(("frame", (frame, pending_gap_ms)))
+                    pending_gap_ms = 0
                 except queue.Full:
                     dropped += 1
-                    gap_ms = max(1, round(len(frame.samples) * 1000 / frame.sample_rate))
-                    self._queue_capture_gap(session_id, run_id, gap_ms)
+                    pending_gap_ms += frame_ms
         except Exception as exc:
             if not self._capture_stop.is_set():
                 self.capture_status = CaptureStatus.ERROR
@@ -267,6 +256,9 @@ class Pipeline:
                 if self._source is source:
                     self._source = None
             with contextlib.suppress(queue.Full):
+                if pending_gap_ms:
+                    self._raw_queue.put(("gap", (session_id, run_id, pending_gap_ms)), timeout=1)
+            with contextlib.suppress(queue.Full):
                 self._raw_queue.put(("eof", (session_id, run_id)), timeout=1)
             if session_id:
                 self._capture_ended_monotonic[session_id] = time.monotonic()
@@ -282,17 +274,10 @@ class Pipeline:
         segmenter: SpeechSegmenter | None = None
         segmenter_run = -1
         while not self._stop_workers.is_set():
-            control_item = None
-            with self._raw_control_lock:
-                if self._raw_control:
-                    control_item = self._raw_control.popleft()
-            if control_item is not None:
-                kind, payload = control_item
-            else:
-                try:
-                    kind, payload = self._raw_queue.get(timeout=0.1)
-                except queue.Empty:
-                    continue
+            try:
+                kind, payload = self._raw_queue.get(timeout=0.1)
+            except queue.Empty:
+                continue
             if kind == "start":
                 session_id, run_id = payload  # type: ignore[misc]
                 if session_id is None:
@@ -320,11 +305,15 @@ class Pipeline:
                         )
                 continue
             if kind == "frame":
+                frame, preceding_gap_ms = payload  # type: ignore[misc]
                 try:
-                    if payload.discontinuity:  # type: ignore[union-attr]
+                    if preceding_gap_ms:
+                        for segment in segmenter.gap(int(preceding_gap_ms)):
+                            self._write_captured(segment)
+                    if frame.discontinuity:
                         for segment in segmenter.flush(final=False):
                             self._write_captured(segment)
-                    segments = segmenter.process(payload)  # type: ignore[arg-type]
+                    segments = segmenter.process(frame)
                     self._note_capture_clock(segmenter.session_id, segmenter.next_output_ms)
                     for segment in segments:
                         self._write_captured(segment)

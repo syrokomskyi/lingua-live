@@ -611,6 +611,74 @@ def test_bounded_capture_queue_overflow_records_explicit_gap(tmp_path, monkeypat
     storage.close()
 
 
+class ContinuousToneSource:
+    """Endless voiced frames with no silence gaps, for overflow-ordering tests."""
+
+    def __init__(self, frame_delay: float = 0.0):
+        self.frame_delay = frame_delay
+        self.closed = False
+
+    def frames(self):
+        tone = np.full(VAD_FRAME_SAMPLES, 0.25, dtype=np.float32)
+        monotonic = 0
+        while not self.closed:
+            yield AudioFrame(samples=tone, sample_rate=16000, monotonic_ms=monotonic)
+            monotonic += 32
+            if self.frame_delay:
+                time.sleep(self.frame_delay)
+
+    def close(self):
+        self.closed = True
+
+
+def test_overflow_gap_is_positioned_after_enqueued_audio_not_before(tmp_path, monkeypatch):
+    """Backlog frames enqueued before a drop are valid pre-drop audio.
+
+    The gap boundary must be applied only after they are consumed; applying it
+    the moment the drop is detected orphans up to a full queue of valid audio
+    from its utterance and shifts it across the discontinuity.
+    """
+    import threading
+
+    import lingualive.pipeline as pipeline_module
+
+    original_process = pipeline_module.SpeechSegmenter.process
+    release = threading.Event()
+    consumed = [0]
+
+    def gated_process(self, frame):
+        consumed[0] += 1
+        if consumed[0] > 5:
+            release.wait(timeout=10)
+        return original_process(self, frame)
+
+    monkeypatch.setattr(pipeline_module.SpeechSegmenter, "process", gated_process)
+    storage, _recognizer, pipeline = make_pipeline(tmp_path, FakeTranslator())
+    pipeline.audio_source_factory = lambda: ContinuousToneSource(frame_delay=0.0005)
+    session_id = pipeline.create_session("overflow ordering")
+    pipeline.start_capture()
+    # Consumer stalls after ~5 frames; the bounded queue then fills (128 frames)
+    # and the producer starts dropping. Give the drop regime time to accumulate,
+    # then release the consumer so the backlog drains.
+    time.sleep(1.5)
+    release.set()
+    wait_for(
+        lambda: len(storage.session_segments(session_id)) >= 1,
+        timeout=8,
+        message="continuous tone never produced a segment after overflow",
+    )
+    pipeline.stop(close_session=False, wait=True)
+    first_end = storage.session_segments(session_id)[0].end_ms
+    # Correct ordering: the first segment includes the drained backlog, ending
+    # well past 100 frames (~3.2s). Misordered gap application cuts it at the
+    # moment the drop was detected (~0.2s).
+    assert first_end >= 100 * 32, (
+        f"first segment ended at {first_end}ms: pre-drop backlog audio was cut off "
+        "by a gap that overtook the queue instead of being segmented before it"
+    )
+    storage.close()
+
+
 def test_pending_pcm_cap_stops_capture_instead_of_silent_loss(tmp_path, monkeypatch):
     import lingualive.storage as storage_module
 
@@ -764,7 +832,7 @@ def test_pcmless_captured_zombie_does_not_block_or_spin_asr_queue(tmp_path):
     import sqlite3
 
     translator = FakeTranslator()
-    storage, recognizer, pipeline = make_pipeline(tmp_path, translator)
+    storage, _recognizer, pipeline = make_pipeline(tmp_path, translator)
     session_id = pipeline.create_session("zombie queue")
 
     zombie_id, _ = storage.add_captured_segment(
@@ -778,7 +846,8 @@ def test_pcmless_captured_zombie_does_not_block_or_spin_asr_queue(tmp_path):
     pipeline.start_capture()
     wait_for(
         lambda: any(
-            segment.state == SegmentState.COMPLETE for segment in storage.session_segments(session_id)
+            segment.state == SegmentState.COMPLETE
+            for segment in storage.session_segments(session_id)
         ),
         timeout=5,
         message="live segment never completed: expired-PCM zombie jams the ASR queue",
