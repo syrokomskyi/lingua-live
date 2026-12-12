@@ -77,6 +77,22 @@ Measurement limitations:
 - The fixture is repetitive synthetic Windows TTS, not film dialogue. It does not prove quality or real playback capture.
 - The measurement harness uses precise paced WAV timing. Earlier measurements inflated latency because plain Windows `sleep()` overshoot accumulated; those results were replaced.
 
+### Latency budget breakdown (mean values, same 10-minute run)
+
+| Component | Mean | Share | Interpretation |
+|---|---:|---:|---|
+| endpointing residual: reference speech end -> durable segment capture | **0.862 s** | ~26% | dominated by the 450 ms trailing-silence VAD endpoint plus frame/flush quantization |
+| durable capture -> ASR start (queueing) | 0.066 s | ~2% | backlog-free operation; the durable handoff is not the bottleneck |
+| ASR inference | **2.326 s** | ~70% | raw CPU-bound compute; mean reference speech length 1.80 s gives RTF ~1.3-1.4 |
+| ASR end -> durable completion/projection | 0.053 s | ~2% | negligible |
+| **total** | **3.307 s** | 100% | |
+
+Decision-relevant implications, computed from these measurements:
+
+- The non-ASR floor is ~0.98 s per utterance; even infinitely fast ASR cannot reach p50 2 s with the current endpointing configuration.
+- Meeting p50 <= 2 s requires mean ASR RTF of roughly **0.57** on this input mix; measured Base RTF is 1.399. Neither Base nor Small on an i7-1165G7-class CPU can close that 2.5x gap, so the G13 real-time target is hardware/model-scope infeasible here rather than merely unoptimized.
+- Pipeline architecture costs only ~4% overhead (queueing + completion tail); re-architecting storage/scheduling cannot fix G13. The only meaningful levers are endpointing tuning (trades latency against mid-sentence fragmentation; a spec-level decision), a faster ASR model/runtime (outside the frozen v1.1 model scope), or a different hardware target.
+
 Conclusion: **G13 fails.** The product must be presented as degraded/archive-capable on this hardware, not real-time accepted. Base is the only plausible profile here; Small is substantially slower.
 
 ## Repository/test evidence snapshot
